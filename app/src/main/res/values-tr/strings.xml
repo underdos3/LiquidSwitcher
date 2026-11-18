@@ -27,9 +27,14 @@
     <string name="tab_apps">Uygulamalar</string>
     <string name="tab_dock_sizing">Dock Boyutu</string>
     <string name="tab_dock_appearance">Dock Görünümü</string>
+    <string name="tab_switcher_look">Geçiş Görünümü</string>
     <string name="tab_shortcuts">Kısayollar</string>
     <string name="pane_apps_title">Uygulama Yönetimi</string>
     <string name="pane_dock_appearance_title">Dock Görünümü</string>
+    <string name="pane_switcher_look_title">Geçiş Görünümü ve Tasarım</string>
+    <string name="section_geometry_glass">Boyut ve Cam Efekti</string>
+    <string name="section_hud_indicators">Başlık ve Göstergeler</string>
+    <string name="label_current_dock_sequence">MEVCUT GEÇİŞ SIRASI</string>
     <string name="shortcuts_mapped_label">Atanmış Kısayollar</string>
 
     <!-- Section 1: Switching & Timing -->
@@ -60,14 +65,14 @@
 
     <!-- Section 2: Dock Customization -->
     <string name="section_dock_customization">Dock Özelleştirme</string>
-    <string name="label_dock_size">Dock ve Simge Boyutu</string>
-    <string name="label_dock_transparency">Dock Saydamlığı</string>
-    <string name="label_dock_margin">Dock Alt Boşluğu (Overscan)</string>
+    <string name="label_dock_size">Dock Boyutu</string>
+    <string name="label_dock_transparency">Saydamlık</string>
+    <string name="label_dock_margin">Alt Boşluk</string>
     <string name="label_dock_dim">Arka Plan Karartma</string>
-    <string name="label_show_app_name">Simge Üstünde Uygulama Adı</string>
-    <string name="desc_show_app_name">Seçili dock simgesinin üzerinde uygulama başlığını gösterir</string>
-    <string name="label_show_countdown">Geri Sayım Çubuğunu Göster</string>
-    <string name="desc_show_countdown">İpucu altında animasyonlu ilerleme çubuğu gösterir</string>
+    <string name="label_show_app_name">Uygulama Adı</string>
+    <string name="desc_show_app_name">Simge üzerinde başlık</string>
+    <string name="label_show_countdown">Geri Sayım Çubuğu</string>
+    <string name="desc_show_countdown">Dock üzerinde süre çubuğu</string>
     <string name="single_key_subtitle">Uygulamaları tek bir kumanda tuşuyla sırayla geçin</string>
     <string name="audio_cues_subtitle">Her geçiş adımında hafif ses efekti çal</string>
     <string name="btn_change_delay_fmt">Değiştir (%1$s)</string>
@@ -78,9 +83,10 @@
 
     <!-- Section 3: Direct Shortcuts & Remote Key Tester -->
     <string name="section_direct_shortcuts">Hızlı Uygulama Kısayolları (Doğrudan Başlatma)</string>
-    <string name="btn_add_shortcut">+ Tuş Kısayolu Ekle</string>
+    <string name="btn_add_shortcut">Tuş Kısayolu Ekle</string>
     <string name="btn_test_key">Kumanda Tuş Testi</string>
     <string name="no_shortcuts_hint">Henüz kısayol atanmadı. (örn. Kırmızı tuşa YouTube atayın)</string>
+    <string name="shortcut_remove_hint">Kaldırmak için OK\'a basın</string>
 
     <!-- Key Tester Dialog -->
     <string name="dialog_test_key_title">TV Kumandası Tuş Test Aracı</string>
@@ -117,6 +123,9 @@
     <string name="move_down">▼ Aşağı Taşı</string>
     <string name="move_to_bottom">⏬ En Alta Taşı</string>
     <string name="reset_to_az">A-Z Sıfırla</string>
+    <string name="reorder_hint_focus">Taşımak için OK\'a basın</string>
+    <string name="reorder_hint_grabbed">▲/▼ Taşı · Bırakmak için OK</string>
+    <string name="reorder_instructions">Bir uygulamayı seçip OK ile tutun, ardından Yukarı/Aşağı tuşlarıyla sırasını değiştirin.</string>
 
     <!-- Toasts & Feedback -->
     <string name="order_reset_toast">Sıralama Alfabetik (A-Z) olarak sıfırlandı</string>
@@ -146,18 +155,18 @@
 
     <!-- Dock Transparency Labels -->
     <string name="dock_trans_opaque">Opak</string>
-    <string name="dock_trans_frosted">Buzlu Cam</string>
-    <string name="dock_trans_subtle">Hafif Cam</string>
-    <string name="dock_trans_clear">Berrak Cam</string>
-    <string name="dock_trans_ultra">Çok Saydam</string>
+    <string name="dock_trans_frosted">Buzlu</string>
+    <string name="dock_trans_subtle">Hafif</string>
+    <string name="dock_trans_clear">Berrak</string>
+    <string name="dock_trans_ultra">Saydam</string>
     <string name="dock_trans_fmt">%1$d%% (%2$s)</string>
 
     <!-- Dock Margin Labels -->
-    <string name="dock_margin_flush">Sıfır Boşluk</string>
-    <string name="dock_margin_low">Az Boşluk</string>
-    <string name="dock_margin_standard">Standart TV</string>
+    <string name="dock_margin_flush">Sıfır</string>
+    <string name="dock_margin_low">Düşük</string>
+    <string name="dock_margin_standard">Standart</string>
     <string name="dock_margin_elevated">Yükseltilmiş</string>
-    <string name="dock_margin_high">Yüksek Kaldırma</string>
+    <string name="dock_margin_high">Yüksek</string>
     <string name="dock_margin_fmt">%1$d dp (%2$s)</string>
 
     <!-- Dock Dim Labels -->

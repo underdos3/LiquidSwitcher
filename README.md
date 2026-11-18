@@ -27,8 +27,8 @@ A fluid, translucent obsidian-glass app switcher dock for **Android TV** and **G
 - **Physics-Driven Motion**: Dynamic `SpringAnimation` bell-curve magnification with elevation lift on focused apps.
 - **Global Key Capture**: Intercepts remote buttons (`CH+` / `CH-`, color keys, numeric keys) via Accessibility Service with microsecond navigation bypass.
 - **Flexible Switching**: Dual-key cycling, single-key repeat mode, or direct one-touch shortcuts to specific apps.
-- **App Management**: Filter hidden/system apps, sort alphabetically, by recency, or via custom drag-and-drop order.
-- **Deep Customization**: In-app controls for dock scale (60%–140%), transparency (0%–90%), bottom margin, background dimming, and countdown timer.
+- **App Management**: Filter hidden/system apps, preview your active dock sequence inline, and sort alphabetically, by recency, or via D-Pad **Grab & Move** ordering.
+- **Switcher Look & Live Preview**: Adjust dock scale (60%–140%), transparency (0%–90%), bottom margin, background dimming, floating title tooltip, and countdown bar—with changes reflected live on the real overlay.
 
 ---
 
@@ -75,21 +75,15 @@ adb install -r LiquidSwitcher-v2.0.apk
 
 Liquid Switcher includes a comprehensive, D-Pad optimized TV settings interface:
 
-| Switching & Triggers | App Management & Sorting |
+| Switching & Timing | App Management & Sequence |
 |:---:|:---:|
 | <img src="docs/images/settings_switching.png" width="440" alt="Switching Settings" /> | <img src="docs/images/settings_apps.png" width="440" alt="App Management" /> |
-| *Configure trigger keys, single-key mode, and countdown timer.* | *Filter enabled apps and select Recency, Alphabetical, or Custom sort.* |
+| *Configure trigger keys, single-key mode, countdown delay, and audio cues.* | *Filter visible apps, inspect the active sequence strip, and sort or reorder with D-Pad Grab & Move.* |
 
-| Dock Geometry & Sizing | Visual Appearance & Glass |
+| Switcher Look & Live Preview | Hardware Shortcuts |
 |:---:|:---:|
-| <img src="docs/images/settings_dock_sizing.png" width="440" alt="Dock Sizing" /> | <img src="docs/images/settings_dock_look.png" width="440" alt="Dock Appearance" /> |
-| *Adjust dock scale (60%–140%) and bottom edge margin.* | *Tune obsidian transparency, background dimming, and sound cues.* |
-
-<div align="center">
-  <h3>Hardware Shortcuts</h3>
-  <img src="docs/images/settings_shortcuts.png" width="600" alt="Hardware Shortcuts" />
-  <p><em>Map TV remote color keys (Red, Green, Yellow, Blue) directly to your favorite apps.</em></p>
-</div>
+| <img src="docs/images/settings_switcher_look.png" width="440" alt="Switcher Look & Live Preview" /> | <img src="docs/images/settings_shortcuts.png" width="440" alt="Hardware Shortcuts" /> |
+| *Tune scale, frosted transparency, margin, dim, tooltip, and countdown bar live on the overlay.* | *Map TV remote color/custom keys directly to your favorite apps.* |
 
 ---
 

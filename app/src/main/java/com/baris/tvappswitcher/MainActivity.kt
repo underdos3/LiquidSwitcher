@@ -5,11 +5,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Outline
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -41,13 +47,19 @@ class MainActivity : AppCompatActivity() {
     private var testDialogTextView: TextView? = null
 
     private var activeTab = 0
+    private var isUpdatingUi = false
+
+    private val appsLoadedListener: () -> Unit = {
+        if (!isFinishing && !isDestroyed) {
+            updateAppsPane()
+        }
+    }
 
     private val tabButtons: List<AppCompatButton>
         get() = listOf(
             binding.tabSwitching,
             binding.tabApps,
-            binding.tabDockSizing,
-            binding.tabDockAppearance,
+            binding.tabSwitcherLook,
             binding.tabShortcuts,
         )
 
@@ -56,7 +68,6 @@ class MainActivity : AppCompatActivity() {
             binding.paneSwitching.root,
             binding.paneApps.root,
             binding.paneDockSizing.root,
-            binding.paneDockAppearance.root,
             binding.paneShortcuts.root,
         )
 
@@ -94,16 +105,23 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         AppRepository.init(this)
+        AppRepository.addListener(appsLoadedListener)
         SoundCueHelper.init(this)
 
         initRows()
         setupListeners()
         setupTabRail()
         setupFocusEffects()
+        wireSwitcherLookFocus()
         selectTab(savedInstanceState?.getInt(KEY_ACTIVE_TAB) ?: 0)
         updateUi()
 
         ConfigManager.setListening(this, false)
+    }
+
+    override fun onDestroy() {
+        AppRepository.removeListener(appsLoadedListener)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -152,13 +170,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (event.action == KeyEvent.ACTION_DOWN && isInActivePane()) {
-            // Up is the spine: it walks the pane and leaves through the top
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && isOnFirstPaneItem()) {
+            // Up is the spine: it walks the pane and leaves through the top row
+            val isTopRowItem =
+                isOnFirstPaneItem() ||
+                    currentFocus === binding.paneDockSizing.rowCountdown.root
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && isTopRowItem) {
                 tabs(activeTab)?.requestFocus()
                 return true
             }
-            // Left only means "go back" for rows that have no value to adjust
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && !isOnHorizontalControl()) {
+            // Left only means "go back" for rows on the left edge without a value to adjust
+            if (
+                event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
+                !isOnHorizontalControl() &&
+                currentFocus !== binding.paneDockSizing.rowCountdown.root
+            ) {
                 tabs(activeTab)?.requestFocus()
                 return true
             }
@@ -175,12 +200,12 @@ class MainActivity : AppCompatActivity() {
             paneSwitching.rowSingleKey.configure(
                 R.drawable.ic_remote,
                 R.string.label_single_key_mode,
-                R.string.single_key_disabled,
+                R.string.single_key_subtitle,
             )
             paneSwitching.rowAudioCues.configure(
                 R.drawable.ic_volume,
                 R.string.label_audio_cues,
-                R.string.audio_cues_off,
+                R.string.audio_cues_subtitle,
             )
 
             paneApps.rowVisibleApps.configure(R.drawable.ic_apps_grid, R.string.label_visible_apps)
@@ -192,21 +217,20 @@ class MainActivity : AppCompatActivity() {
             )
             paneApps.rowCustomOrder.hideValue()
 
-            paneDockSizing.rowDockSize.configure(R.drawable.ic_dock_size, R.string.label_dock_size)
-            paneDockSizing.rowDockTransparency.configure(R.drawable.ic_layers, R.string.label_dock_transparency)
-            paneDockSizing.rowDockMargin.configure(R.drawable.ic_ruler, R.string.label_dock_margin)
-            paneDockSizing.rowDockDim.configure(R.drawable.ic_contrast, R.string.label_dock_dim)
-
-            paneDockAppearance.rowAppName.configure(
+            paneDockSizing.rowAppName.configure(
                 R.drawable.ic_text_badge,
                 R.string.label_show_app_name,
                 R.string.desc_show_app_name,
             )
-            paneDockAppearance.rowCountdown.configure(
+            paneDockSizing.rowCountdown.configure(
                 R.drawable.ic_bar_chart,
                 R.string.label_show_countdown,
                 R.string.desc_show_countdown,
             )
+            paneDockSizing.rowDockSize.configure(R.drawable.ic_dock_size, R.string.label_dock_size)
+            paneDockSizing.rowDockTransparency.configure(R.drawable.ic_layers, R.string.label_dock_transparency)
+            paneDockSizing.rowDockMargin.configure(R.drawable.ic_ruler, R.string.label_dock_margin)
+            paneDockSizing.rowDockDim.configure(R.drawable.ic_contrast, R.string.label_dock_dim)
 
             paneShortcuts.rowAddShortcut.configure(R.drawable.ic_bolt, R.string.btn_add_shortcut)
             paneShortcuts.rowAddShortcut.hideValue()
@@ -269,9 +293,6 @@ class MainActivity : AppCompatActivity() {
 
             paneSwitching.rowAudioCues.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
                 ConfigManager.setSoundEffectsEnabled(this@MainActivity, isChecked)
-                paneSwitching.rowAudioCues.rowSubtitle.setText(
-                    if (isChecked) R.string.audio_cues_on else R.string.audio_cues_off,
-                )
                 if (isChecked) {
                     SoundCueHelper.playTick(this@MainActivity)
                 }
@@ -296,10 +317,13 @@ class MainActivity : AppCompatActivity() {
                 max = 80
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
-                    onProgress = { value ->
+                    onProgress = { value, fromUser ->
                         val percent = 60 + value
                         ConfigManager.setDockScalePercent(this@MainActivity, percent)
                         binding.paneDockSizing.rowDockSize.rowValue.text = getDockSizeLabel(percent)
+                        if (fromUser && !isUpdatingUi) {
+                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                        }
                     },
                 )
             }
@@ -308,9 +332,12 @@ class MainActivity : AppCompatActivity() {
                 max = 90
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
-                    onProgress = { value ->
+                    onProgress = { value, fromUser ->
                         ConfigManager.setDockTransparencyPercent(this@MainActivity, value)
                         binding.paneDockSizing.rowDockTransparency.rowValue.text = getDockTransparencyLabel(value)
+                        if (fromUser && !isUpdatingUi) {
+                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                        }
                     },
                 )
             }
@@ -319,9 +346,12 @@ class MainActivity : AppCompatActivity() {
                 max = 72
                 keyProgressIncrement = 4
                 setOnSeekBarChangeListener(
-                    onProgress = { value ->
+                    onProgress = { value, fromUser ->
                         ConfigManager.setDockBottomMarginDp(this@MainActivity, value)
                         binding.paneDockSizing.rowDockMargin.rowValue.text = getDockMarginLabel(value)
+                        if (fromUser && !isUpdatingUi) {
+                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                        }
                     },
                 )
             }
@@ -330,26 +360,34 @@ class MainActivity : AppCompatActivity() {
                 max = 50
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
-                    onProgress = { value ->
+                    onProgress = { value, fromUser ->
                         ConfigManager.setDockBackgroundDimPercent(this@MainActivity, value)
                         binding.paneDockSizing.rowDockDim.rowValue.text = getDockDimLabel(value)
+                        if (fromUser && !isUpdatingUi) {
+                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                        }
                     },
                 )
             }
 
-            paneDockAppearance.rowAppName.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            paneDockSizing.rowAppName.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
                 ConfigManager.setShowAppNameEnabled(this@MainActivity, isChecked)
-                updateCountdownRowState(isChecked)
+                if (!isUpdatingUi) {
+                    KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                }
             }
-            paneDockAppearance.rowAppName.root.setOnClickListener {
-                paneDockAppearance.rowAppName.rowSwitch.toggle()
+            paneDockSizing.rowAppName.root.setOnClickListener {
+                paneDockSizing.rowAppName.rowSwitch.toggle()
             }
 
-            paneDockAppearance.rowCountdown.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            paneDockSizing.rowCountdown.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
                 ConfigManager.setCountdownBarEnabled(this@MainActivity, isChecked)
+                if (!isUpdatingUi) {
+                    KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                }
             }
-            paneDockAppearance.rowCountdown.root.setOnClickListener {
-                paneDockAppearance.rowCountdown.rowSwitch.toggle()
+            paneDockSizing.rowCountdown.root.setOnClickListener {
+                paneDockSizing.rowCountdown.rowSwitch.toggle()
             }
 
             paneShortcuts.rowAddShortcut.root.setOnClickListener {
@@ -403,6 +441,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectTab(index: Int) {
         activeTab = index.coerceIn(0, paneRoots.lastIndex)
+        if (activeTab != TAB_SWITCHER_LOOK) {
+            KeyInterceptorService.dismissLivePreview()
+        }
         tabButtons.forEachIndexed { i, button -> button.isSelected = i == activeTab }
         paneRoots.forEachIndexed { i, pane ->
             pane.visibility = if (i == activeTab) View.VISIBLE else View.GONE
@@ -505,9 +546,118 @@ class MainActivity : AppCompatActivity() {
         seekBars.forEachIndexed { index, sb ->
             val card = sliderCards[index]
             sb.setOnFocusChangeListener { _, hasFocus ->
+                card.isActivated = hasFocus
                 card.setBackgroundResource(
                     if (hasFocus) R.drawable.bg_settings_row_focused else R.drawable.bg_settings_row,
                 )
+            }
+        }
+    }
+
+    private fun wireSwitcherLookFocus() {
+        with(binding.paneDockSizing) {
+            val toggleAppName = rowAppName.root
+            val toggleCountdown = rowCountdown.root
+            val sbSize = rowDockSize.rowSeekBar
+            val sbTrans = rowDockTransparency.rowSeekBar
+            val sbMargin = rowDockMargin.rowSeekBar
+            val sbDim = rowDockDim.rowSeekBar
+
+            var lastFocusedToggle: View = toggleAppName
+            toggleAppName.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) lastFocusedToggle = toggleAppName
+            }
+            toggleCountdown.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) lastFocusedToggle = toggleCountdown
+            }
+
+            toggleAppName.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (toggleCountdown.isEnabled) {
+                            toggleCountdown.requestFocus()
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        sbSize.requestFocus()
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            toggleCountdown.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        toggleAppName.requestFocus()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        sbSize.requestFocus()
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            configureSliderFocus(
+                seekBar = sbSize,
+                onUp = {
+                    val target = if (lastFocusedToggle.isEnabled) lastFocusedToggle else toggleAppName
+                    target.requestFocus()
+                },
+                onDown = { sbTrans.requestFocus() },
+            )
+
+            configureSliderFocus(
+                seekBar = sbTrans,
+                onUp = { sbSize.requestFocus() },
+                onDown = { sbMargin.requestFocus() },
+            )
+
+            configureSliderFocus(
+                seekBar = sbMargin,
+                onUp = { sbTrans.requestFocus() },
+                onDown = { sbDim.requestFocus() },
+            )
+
+            configureSliderFocus(
+                seekBar = sbDim,
+                onUp = { sbMargin.requestFocus() },
+                onDown = {},
+            )
+        }
+    }
+
+    private fun configureSliderFocus(
+        seekBar: SeekBar,
+        onUp: () -> Unit,
+        onDown: () -> Unit,
+    ) {
+        // Assign distinct IDs because each slider include shares R.id.rowSeekBar; otherwise
+        // self-targeted horizontal focus locks would resolve to the first slider in the pane.
+        val sliderId = View.generateViewId()
+        seekBar.id = sliderId
+        seekBar.nextFocusLeftId = sliderId
+        seekBar.nextFocusRightId = sliderId
+        seekBar.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    onUp()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    onDown()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> seekBar.progress <= 0
+                KeyEvent.KEYCODE_DPAD_RIGHT -> seekBar.progress >= seekBar.max
+                else -> false
             }
         }
     }
@@ -532,6 +682,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        KeyInterceptorService.dismissLivePreview()
         try {
             unregisterReceiver(keyReceiver)
         } catch (e: Exception) {
@@ -596,7 +747,6 @@ class MainActivity : AppCompatActivity() {
         updateSwitchingPane()
         updateAppsPane()
         updateDockSizingPane()
-        updateDockAppearancePane()
         updateShortcutsPane()
         updateServiceStatus()
     }
@@ -611,16 +761,10 @@ class MainActivity : AppCompatActivity() {
 
             val singleKey = ConfigManager.isSingleKeyMode(this@MainActivity)
             rowSingleKey.rowSwitch.setChecked(singleKey, false)
-            rowSingleKey.rowSubtitle.setText(
-                if (singleKey) R.string.single_key_enabled else R.string.single_key_disabled,
-            )
             updatePrevKeyAvailability(!singleKey)
 
             val soundEnabled = ConfigManager.isSoundEffectsEnabled(this@MainActivity)
             rowAudioCues.rowSwitch.setChecked(soundEnabled, false)
-            rowAudioCues.rowSubtitle.setText(
-                if (soundEnabled) R.string.audio_cues_on else R.string.audio_cues_off,
-            )
         }
     }
 
@@ -647,46 +791,117 @@ class MainActivity : AppCompatActivity() {
                 allApps.size
             }
             rowVisibleApps.rowValue.text = getString(R.string.visible_apps_count_fmt, visibleCount, allApps.size)
+            updateAppsInlinePreview()
+        }
+    }
+
+    private fun updateAppsInlinePreview() {
+        val container = binding.paneApps.llAppsInlinePreview
+        container.removeAllViews()
+        val apps = AppRepository.getFilteredAndSortedApps(this)
+        if (apps.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = getString(R.string.no_apps_in_switcher)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                textSize = 14f
+            }
+            container.addView(emptyTv)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val iconSize = (52f * density).toInt()
+        val tileWidth = (82f * density).toInt()
+        val padEnd = (10f * density).toInt()
+
+        apps.forEachIndexed { index, app ->
+            val itemCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(tileWidth, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = padEnd
+                }
+            }
+
+            val iconFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                setBackgroundResource(R.drawable.bg_dock_icon_plate)
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 0.22f * view.width)
+                    }
+                }
+                clipToOutline = true
+            }
+
+            val ivIcon = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageDrawable(AppRepository.getAppIcon(this@MainActivity, app))
+            }
+            iconFrame.addView(ivIcon)
+
+            val tvLabel = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    topMargin = (6f * density).toInt()
+                }
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                text = "${index + 1}. ${app.name}"
+            }
+
+            itemCol.addView(iconFrame)
+            itemCol.addView(tvLabel)
+            container.addView(itemCol)
         }
     }
 
     private fun updateDockSizingPane() {
-        with(binding.paneDockSizing) {
-            val dockScale = ConfigManager.getDockScalePercent(this@MainActivity)
-            rowDockSize.rowSeekBar.progress = dockScale - 60
-            rowDockSize.rowValue.text = getDockSizeLabel(dockScale)
+        isUpdatingUi = true
+        try {
+            with(binding.paneDockSizing) {
+                val showAppName = ConfigManager.isShowAppNameEnabled(this@MainActivity)
+                rowAppName.rowSwitch.setChecked(showAppName, false)
 
-            val dockTrans = ConfigManager.getDockTransparencyPercent(this@MainActivity)
-            rowDockTransparency.rowSeekBar.progress = dockTrans
-            rowDockTransparency.rowValue.text = getDockTransparencyLabel(dockTrans)
+                val countdownEnabled = ConfigManager.isCountdownBarEnabled(this@MainActivity)
+                rowCountdown.rowSwitch.setChecked(countdownEnabled, false)
+                updateCountdownRowState(ConfigManager.getSwitchDelaySeconds(this@MainActivity) > 0)
 
-            val dockMargin = ConfigManager.getDockBottomMarginDp(this@MainActivity)
-            rowDockMargin.rowSeekBar.progress = dockMargin
-            rowDockMargin.rowValue.text = getDockMarginLabel(dockMargin)
+                val dockScale = ConfigManager.getDockScalePercent(this@MainActivity)
+                rowDockSize.rowSeekBar.progress = dockScale - 60
+                rowDockSize.rowValue.text = getDockSizeLabel(dockScale)
 
-            val dockDim = ConfigManager.getDockBackgroundDimPercent(this@MainActivity)
-            rowDockDim.rowSeekBar.progress = dockDim
-            rowDockDim.rowValue.text = getDockDimLabel(dockDim)
+                val dockTrans = ConfigManager.getDockTransparencyPercent(this@MainActivity)
+                rowDockTransparency.rowSeekBar.progress = dockTrans
+                rowDockTransparency.rowValue.text = getDockTransparencyLabel(dockTrans)
+
+                val dockMargin = ConfigManager.getDockBottomMarginDp(this@MainActivity)
+                rowDockMargin.rowSeekBar.progress = dockMargin
+                rowDockMargin.rowValue.text = getDockMarginLabel(dockMargin)
+
+                val dockDim = ConfigManager.getDockBackgroundDimPercent(this@MainActivity)
+                rowDockDim.rowSeekBar.progress = dockDim
+                rowDockDim.rowValue.text = getDockDimLabel(dockDim)
+            }
+        } finally {
+            isUpdatingUi = false
         }
     }
 
-    private fun updateDockAppearancePane() {
-        with(binding.paneDockAppearance) {
-            val showAppName = ConfigManager.isShowAppNameEnabled(this@MainActivity)
-            rowAppName.rowSwitch.setChecked(showAppName, false)
-
-            val countdownEnabled = ConfigManager.isCountdownBarEnabled(this@MainActivity)
-            rowCountdown.rowSwitch.setChecked(countdownEnabled, false)
-
-            updateCountdownRowState(showAppName)
-        }
-    }
-
-    private fun updateCountdownRowState(appNameEnabled: Boolean) {
-        with(binding.paneDockAppearance.rowCountdown.root) {
-            isEnabled = appNameEnabled
-            isFocusable = appNameEnabled
-            alpha = if (appNameEnabled) 1.0f else 0.4f
+    private fun updateCountdownRowState(hasAutoDelay: Boolean) {
+        with(binding.paneDockSizing.rowCountdown.root) {
+            isEnabled = hasAutoDelay
+            isFocusable = hasAutoDelay
+            alpha = if (hasAutoDelay) 1.0f else 0.4f
         }
     }
 
@@ -899,10 +1114,11 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val KEY_ACTIVE_TAB = "active_tab"
+        const val TAB_SWITCHER_LOOK = 2
     }
 }
 
-private fun SeekBar.setOnSeekBarChangeListener(onProgress: (Int) -> Unit) {
+private fun SeekBar.setOnSeekBarChangeListener(onProgress: (Int, Boolean) -> Unit) {
     setOnSeekBarChangeListener(
         object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(
@@ -910,7 +1126,7 @@ private fun SeekBar.setOnSeekBarChangeListener(onProgress: (Int) -> Unit) {
                 progress: Int,
                 fromUser: Boolean,
             ) {
-                onProgress(progress)
+                onProgress(progress, fromUser)
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit

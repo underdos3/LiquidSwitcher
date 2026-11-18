@@ -64,6 +64,7 @@ class AppSwitcherOverlay(
     private var overlayView: View? = null
     private var isVisible = false
     private var isDismissing = false
+    private var isPreviewMode = false
     private var currentApps: List<AppInfo> = emptyList()
     private var selectedIndex = 0
     private var onAppChosen: ((AppInfo) -> Unit)? = null
@@ -72,6 +73,10 @@ class AppSwitcherOverlay(
     private val autoDismissRunnable =
         Runnable {
             confirmAndLaunch()
+        }
+    private val previewDismissRunnable =
+        Runnable {
+            dismiss()
         }
 
     private var llDockTooltipContainer: LinearLayout? = null
@@ -89,6 +94,8 @@ class AppSwitcherOverlay(
 
     fun isDismissing(): Boolean = isDismissing
 
+    fun isInPreviewMode(): Boolean = isVisible && !isDismissing && isPreviewMode
+
     fun show(
         apps: List<AppInfo>,
         initialIndex: Int,
@@ -105,22 +112,13 @@ class AppSwitcherOverlay(
         onAppChosen = onSelected
 
         mainHandler.post {
-            if (isDismissing) {
-                overlayView?.animate()?.cancel()
-                try {
-                    if (overlayView?.isAttachedToWindow == true) {
-                        windowManager.removeView(overlayView)
-                    }
-                } catch (e: Exception) {
-                    Log.w("AppSwitcherOverlay", "Error detaching view during show interrupt: ${e.message}")
-                }
-                isVisible = false
-                isDismissing = false
-                isFirstTooltipPlacement = true
-                iconSprings.forEach { it.cancel() }
-            }
+            mainHandler.removeCallbacks(previewDismissRunnable)
+            isPreviewMode = false
+            cancelPendingDismiss()
             if (!isVisible || overlayView?.isAttachedToWindow != true) {
                 createAndAddView()
+            } else {
+                overlayView?.let { applyOverlayMetrics(it) }
             }
             populateApps()
             updateSelection()
@@ -129,8 +127,62 @@ class AppSwitcherOverlay(
         }
     }
 
+    /**
+     * Shows or updates the actual switcher overlay on screen so visual setting adjustments in
+     * Switcher Look reflect immediately in-place without intercepting remote navigation keys.
+     */
+    fun showOrUpdatePreview(apps: List<AppInfo>) {
+        if (apps.isEmpty()) return
+
+        mainHandler.post {
+            mainHandler.removeCallbacks(autoDismissRunnable)
+            mainHandler.removeCallbacks(previewDismissRunnable)
+            isPreviewMode = true
+            currentApps = apps
+
+            if (!isVisible || isDismissing || overlayView?.isAttachedToWindow != true) {
+                selectedIndex = (apps.size / 2).coerceIn(0, apps.size - 1)
+                cancelPendingDismiss()
+                createAndAddView()
+                populateApps()
+                updateSelection()
+                hideEmptyState()
+            } else {
+                overlayView?.let { applyLiveStyleUpdates(it) }
+            }
+
+            if (ConfigManager.isCountdownBarEnabled(context)) {
+                val previewSec = ConfigManager.getSwitchDelaySeconds(context).takeIf { it > 0 } ?: 2
+                startCountdownAnimation(previewSec)
+            } else {
+                vDockCountdown?.animate()?.cancel()
+                vDockCountdown?.visibility = View.GONE
+            }
+
+            mainHandler.postDelayed(previewDismissRunnable, PREVIEW_AUTO_DISMISS_MS)
+        }
+    }
+
+    private fun cancelPendingDismiss() {
+        if (!isDismissing) return
+        overlayView?.animate()?.cancel()
+        try {
+            if (overlayView?.isAttachedToWindow == true) {
+                windowManager.removeView(overlayView)
+            }
+        } catch (e: Exception) {
+            Log.w("AppSwitcherOverlay", "Error detaching view during show interrupt: ${e.message}")
+        }
+        isVisible = false
+        isDismissing = false
+        isFirstTooltipPlacement = true
+        iconSprings.forEach { it.cancel() }
+    }
+
     private fun showEmptyState() {
         mainHandler.post {
+            mainHandler.removeCallbacks(previewDismissRunnable)
+            isPreviewMode = false
             if (!isVisible || overlayView?.isAttachedToWindow != true) {
                 createAndAddView()
             }
@@ -209,16 +261,19 @@ class AppSwitcherOverlay(
         vDockCountdown = null
         isVisible = false
         isDismissing = false
+        isPreviewMode = false
     }
 
     private fun dismissInternal(onComplete: (() -> Unit)? = null) {
         mainHandler.removeCallbacks(autoDismissRunnable)
+        mainHandler.removeCallbacks(previewDismissRunnable)
         vDockCountdown?.animate()?.cancel()
         vDockCountdown?.visibility = View.GONE
         llDockTooltipContainer?.animate()?.cancel()
         iconSprings.forEach { it.cancel() }
         val view = overlayView
         if (!isVisible || view == null || isDismissing) {
+            isPreviewMode = false
             onComplete?.invoke()
             return
         }
@@ -244,16 +299,119 @@ class AppSwitcherOverlay(
                 }
                 isVisible = false
                 isDismissing = false
+                isPreviewMode = false
                 isFirstTooltipPlacement = true
                 onComplete?.invoke()
             }.start()
     }
 
-    @Suppress("DEPRECATION")
-    private fun createAndAddView() {
+    private fun shouldShowCountdownBar(): Boolean = ConfigManager.isCountdownBarEnabled(context) &&
+        (isPreviewMode || ConfigManager.getSwitchDelaySeconds(context) > 0)
+
+    private fun applyOverlayMetrics(view: View) {
         val density = context.resources.displayMetrics.density
         val scale = ConfigManager.getDockScalePercent(context) / 100f
         val bottomMarginDp = ConfigManager.getDockBottomMarginDp(context)
+
+        val flDockPill = view.findViewById<LiquidDockView>(R.id.flDockPill)
+        flDockPill?.refreshCustomization()
+
+        val cornerPad = (24f * density * scale).toInt()
+        hsvOverlay?.setPadding(cornerPad, 0, cornerPad, 0)
+
+        flDockPill?.setPadding(
+            (26f * density * scale).toInt(),
+            (12f * density * scale).toInt(),
+            (26f * density * scale).toInt(),
+            (12f * density * scale).toInt(),
+        )
+
+        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showCountdown = shouldShowCountdownBar()
+        if (showAppName || showCountdown) {
+            val tooltipParams = llDockTooltipContainer?.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            tooltipParams?.bottomMargin = (20f * density * scale).toInt()
+            llDockTooltipContainer?.layoutParams = tooltipParams
+        } else {
+            llDockTooltipContainer?.visibility = View.GONE
+        }
+
+        view.setPadding(
+            view.paddingLeft,
+            (56f * density).toInt(),
+            view.paddingRight,
+            (bottomMarginDp * density).toInt(),
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buildLayoutParams(
+        dimPercent: Int,
+        primaryDisplay: Display?,
+    ): WindowManager.LayoutParams {
+        val density = context.resources.displayMetrics.density
+        val dimFlag = if (dimPercent > 0) WindowManager.LayoutParams.FLAG_DIM_BEHIND else 0
+        val blurFlag =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            } else {
+                0
+            }
+
+        @Suppress("InlinedApi")
+        val overlayType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+
+        return WindowManager
+            .LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    dimFlag or
+                    blurFlag,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                dimAmount = (dimPercent / 100f).coerceIn(0f, 0.8f)
+                y = 0
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    blurBehindRadius = (22f * density).toInt()
+                }
+                if (primaryDisplay != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    windowAnimations = 0
+                }
+            }
+    }
+
+    private fun getTargetWindowManager(primaryDisplay: Display?): WindowManager = primaryDisplay?.let { display ->
+        context.createDisplayContext(display).getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    } ?: windowManager
+
+    private fun applyLiveStyleUpdates(view: View) {
+        applyOverlayMetrics(view)
+        val dimPercent = ConfigManager.getDockBackgroundDimPercent(context)
+        val primaryDisplay = getPrimaryDisplay()
+        try {
+            if (view.isAttachedToWindow) {
+                getTargetWindowManager(primaryDisplay).updateViewLayout(
+                    view,
+                    buildLayoutParams(dimPercent, primaryDisplay),
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("AppSwitcherOverlay", "Failed to update live overlay layout params: ${e.message}")
+        }
+        populateApps()
+        updateSelection()
+        itemViews.getOrNull(selectedIndex)?.post {
+            syncTooltipPosition(animate = false)
+        }
+    }
+
+    private fun createAndAddView() {
+        val density = context.resources.displayMetrics.density
         val dimPercent = ConfigManager.getDockBackgroundDimPercent(context)
 
         val view =
@@ -266,79 +424,16 @@ class AppSwitcherOverlay(
                 llApps = it.findViewById(R.id.llOverlayApps)
 
                 hsvOverlay?.setOnScrollChangeListener { _, _, _, _, _ ->
-                    if (ConfigManager.isShowAppNameEnabled(context)) {
+                    if (ConfigManager.isShowAppNameEnabled(context) || shouldShowCountdownBar()) {
                         syncTooltipPosition(animate = false)
                     }
                 }
             }
 
-        val flDockPill = view.findViewById<LiquidDockView>(R.id.flDockPill)
-        flDockPill?.refreshCustomization()
+        applyOverlayMetrics(view)
 
-        val cornerPad = (24f * density * scale).toInt()
-        hsvOverlay?.setPadding(cornerPad, 0, cornerPad, 0)
-
-        flDockPill?.setPadding(
-            (26f * density * scale).toInt(),
-            (12f * density * scale).toInt(),
-            (26f * density * scale).toInt(),
-            (10f * density * scale).toInt(),
-        )
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
-        if (showAppName) {
-            val tooltipParams = llDockTooltipContainer?.layoutParams as? android.view.ViewGroup.MarginLayoutParams
-            tooltipParams?.bottomMargin = (20f * density * scale).toInt()
-            llDockTooltipContainer?.layoutParams = tooltipParams
-        } else {
-            llDockTooltipContainer?.visibility = View.GONE
-        }
-
-        view.setPadding(
-            view.paddingLeft,
-            view.paddingTop,
-            view.paddingRight,
-            (bottomMarginDp * density).toInt(),
-        )
-
-        val dimFlag = if (dimPercent > 0) WindowManager.LayoutParams.FLAG_DIM_BEHIND else 0
-        val blurFlag =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            } else {
-                0
-            }
-
-        @Suppress("InlinedApi")
-        val overlayType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-
-        // Get primary display for correct window placement on multi-display devices
         val primaryDisplay = getPrimaryDisplay()
-
-        val params =
-            WindowManager
-                .LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    overlayType,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        dimFlag or
-                        blurFlag,
-                    PixelFormat.TRANSLUCENT,
-                ).apply {
-                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    dimAmount = (dimPercent / 100f).coerceIn(0f, 0.8f)
-                    y = 0
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        blurBehindRadius = (22f * density).toInt()
-                    }
-                    // Target primary display for multi-display support (e.g., external monitor, foldables)
-                    if (primaryDisplay != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        windowAnimations = 0
-                        // Note: setDisplayId is hidden API, use windowManager.addView with display context instead
-                    }
-                }
+        val params = buildLayoutParams(dimPercent, primaryDisplay)
 
         view.visibility = View.VISIBLE
         view.translationY = 48f * density
@@ -347,10 +442,7 @@ class AppSwitcherOverlay(
         view.scaleY = 0.96f
 
         try {
-            // Use display context for primary display awareness
-            val targetWindowManager = primaryDisplay?.let { display ->
-                context.createDisplayContext(display).getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            } ?: windowManager
+            val targetWindowManager = getTargetWindowManager(primaryDisplay)
 
             if (view.isAttachedToWindow) {
                 targetWindowManager.updateViewLayout(view, params)
@@ -417,6 +509,8 @@ class AppSwitcherOverlay(
                     flParams.height = iconSize
                     flIcon.layoutParams = flParams
                 }
+                flIcon.pivotX = iconSize / 2f
+                flIcon.pivotY = iconSize * 0.95f
             }
             return
         }
@@ -477,15 +571,17 @@ class AppSwitcherOverlay(
         val density = context.resources.displayMetrics.density
         val scale = ConfigManager.getDockScalePercent(context) / 100f
         val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showCountdown = shouldShowCountdownBar()
 
         // Update floating dock tooltip text & position
-        if (showAppName && currentApp != null && tooltip != null && tooltipContainer != null) {
+        if ((showAppName || showCountdown) && currentApp != null && tooltip != null && tooltipContainer != null) {
+            tooltip.visibility = if (showAppName) View.VISIBLE else View.GONE
             tooltip.text = currentApp.name
             tooltipContainer.visibility = View.VISIBLE
             tooltipContainer.alpha = 1.0f
 
             selectedView?.post {
-                syncTooltipPosition(animate = !isFirstTooltipPlacement)
+                syncTooltipPosition(animate = !isFirstTooltipPlacement && !isPreviewMode)
                 isFirstTooltipPlacement = false
             }
         } else {
@@ -497,11 +593,13 @@ class AppSwitcherOverlay(
             val view = itemViews[i]
             val dist = kotlin.math.abs(i - selectedIndex)
             val flIcon = view.findViewById<View>(R.id.flIconContainer)
+            val ivIcon = view.findViewById<ImageView>(R.id.ivOverlayAppIcon)
 
             val targetScale: Float
             val targetLiftY: Float
             val targetElevation: Float
             val targetShiftX: Float
+            val itemAlpha: Float
 
             when (dist) {
                 0 -> {
@@ -509,6 +607,7 @@ class AppSwitcherOverlay(
                     targetLiftY = -15f * density * scale
                     targetElevation = 20f
                     targetShiftX = 0f
+                    itemAlpha = 1.0f
                 }
                 1 -> {
                     targetScale = 1.12f
@@ -516,6 +615,7 @@ class AppSwitcherOverlay(
                     targetElevation = 14f
                     val dir = if (i > selectedIndex) 1f else -1f
                     targetShiftX = dir * 6f * density * scale
+                    itemAlpha = 0.90f
                 }
                 2 -> {
                     targetScale = 1.04f
@@ -523,24 +623,31 @@ class AppSwitcherOverlay(
                     targetElevation = 8f
                     val dir = if (i > selectedIndex) 1f else -1f
                     targetShiftX = dir * 2f * density * scale
+                    itemAlpha = 0.78f
                 }
                 else -> {
                     targetScale = 1.0f
                     targetLiftY = 0f
                     targetElevation = 2f
                     targetShiftX = 0f
+                    itemAlpha = 0.72f
                 }
             }
 
             view.elevation = targetElevation
             view.alpha = 1.0f
 
+            ivIcon?.alpha = itemAlpha
+
             flIcon?.let { iconView ->
                 iconView.alpha = 1.0f
+                iconView.setBackgroundResource(R.drawable.bg_dock_icon_plate)
 
-                if (iconView.width > 0 && iconView.height > 0) {
-                    iconView.pivotX = iconView.width / 2f
-                    iconView.pivotY = iconView.height * 0.95f
+                val lpWidth = iconView.layoutParams?.width?.takeIf { it > 0 } ?: iconView.width
+                val lpHeight = iconView.layoutParams?.height?.takeIf { it > 0 } ?: iconView.height
+                if (lpWidth > 0 && lpHeight > 0) {
+                    iconView.pivotX = lpWidth / 2f
+                    iconView.pivotY = lpHeight * 0.95f
                 }
 
                 iconSprings.getOrNull(i)?.animateTo(targetScale, targetShiftX, targetLiftY)
@@ -557,7 +664,9 @@ class AppSwitcherOverlay(
     }
 
     private fun syncTooltipPosition(animate: Boolean) {
-        if (!ConfigManager.isShowAppNameEnabled(context)) return
+        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showCountdown = shouldShowCountdownBar()
+        if (!showAppName && !showCountdown) return
         val container = llDockTooltipContainer ?: return
         val root = overlayView ?: return
         val selectedView = itemViews.getOrNull(selectedIndex) ?: return
@@ -594,31 +703,57 @@ class AppSwitcherOverlay(
         }
     }
 
+    private fun startCountdownAnimation(delaySec: Int) {
+        val countdownView = vDockCountdown ?: return
+        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val density = context.resources.displayMetrics.density
+
+        countdownView.visibility = View.VISIBLE
+        countdownView.animate()?.cancel()
+        val lp = countdownView.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        val targetWidth =
+            if (showAppName) {
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            } else {
+                (56f * density).toInt()
+            }
+        val targetTopMargin = if (showAppName) (5f * density).toInt() else 0
+        if (lp != null && (lp.width != targetWidth || lp.topMargin != targetTopMargin)) {
+            lp.width = targetWidth
+            lp.topMargin = targetTopMargin
+            countdownView.layoutParams = lp
+        }
+        countdownView.scaleX = 1f
+        countdownView.post {
+            if (countdownView.visibility != View.VISIBLE || !isVisible || isDismissing) return@post
+            countdownView.pivotX = countdownView.width / 2f
+            countdownView
+                .animate()
+                .scaleX(0f)
+                .setDuration(delaySec * 1000L)
+                .setInterpolator(android.view.animation.LinearInterpolator())
+                .start()
+        }
+    }
+
     private fun resetAutoDismissTimer() {
         mainHandler.removeCallbacks(autoDismissRunnable)
         val delaySec = ConfigManager.getSwitchDelaySeconds(context)
-        val countdownView = vDockCountdown
         val showCountdown = ConfigManager.isCountdownBarEnabled(context)
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
 
         if (delaySec > 0) {
             mainHandler.postDelayed(autoDismissRunnable, delaySec * 1000L)
-            if (showAppName && showCountdown && countdownView != null) {
-                countdownView.visibility = View.VISIBLE
-                countdownView.animate()?.cancel()
-                countdownView.scaleX = 1f
-                countdownView.pivotX = 0f
-                countdownView
-                    .animate()
-                    .scaleX(0f)
-                    .setDuration(delaySec * 1000L)
-                    .setInterpolator(android.view.animation.LinearInterpolator())
-                    .start()
+            if (showCountdown) {
+                startCountdownAnimation(delaySec)
             } else {
-                countdownView?.visibility = View.GONE
+                vDockCountdown?.visibility = View.GONE
             }
         } else {
-            countdownView?.visibility = View.GONE
+            vDockCountdown?.visibility = View.GONE
         }
+    }
+
+    private companion object {
+        const val PREVIEW_AUTO_DISMISS_MS = 2500L
     }
 }

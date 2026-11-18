@@ -7,34 +7,44 @@
     android:viewportHeight="180">
 
     <!-- Background Base: Deep Space Navy/Slate -->
-    <path
-        android:pathData="M0,0h320v180h-320z">
+    <path android:pathData="M0,0h320v180h-320z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="0"
-                android:startY="0"
                 android:endX="320"
                 android:endY="180"
+                android:startX="0"
+                android:startY="0"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#0D0F18" />
-                <item android:offset="0.5" android:color="#141724" />
-                <item android:offset="1.0" android:color="#0A0B12" />
+                <item
+                    android:color="#0D0F18"
+                    android:offset="0.0" />
+                <item
+                    android:color="#141724"
+                    android:offset="0.5" />
+                <item
+                    android:color="#0A0B12"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- Ambient Cyan Radial Glow Behind the Dock -->
-    <path
-        android:pathData="M160,110m-120,0a120,60 0 1,0 240,0a120,60 0 1,0 -240,0">
+    <path android:pathData="M160,110m-120,0a120,60 0 1,0 240,0a120,60 0 1,0 -240,0">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="160"
                 android:centerY="115"
                 android:gradientRadius="120"
                 android:type="radial">
-                <item android:offset="0.0" android:color="#3500E5FF" />
-                <item android:offset="0.6" android:color="#1200B0FF" />
-                <item android:offset="1.0" android:color="#00000000" />
+                <item
+                    android:color="#3800E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#1400B0FF"
+                    android:offset="0.6" />
+                <item
+                    android:color="#00000000"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -42,51 +52,65 @@
     <!-- Top Glow Arc Line -->
     <path
         android:pathData="M40,10c80,-12 160,-12 240,0"
-        android:strokeWidth="1"
-        android:strokeAlpha="0.25">
+        android:strokeAlpha="0.25"
+        android:strokeWidth="1">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="40"
-                android:startY="10"
                 android:endX="280"
                 android:endY="10"
+                android:startX="40"
+                android:startY="10"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#0000E5FF" />
-                <item android:offset="0.5" android:color="#8000E5FF" />
-                <item android:offset="1.0" android:color="#0000E5FF" />
+                <item
+                    android:color="#0000E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#8000E5FF"
+                    android:offset="0.5" />
+                <item
+                    android:color="#0000E5FF"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- Translucent Dock Shelf Body -->
-    <path
-        android:pathData="M60,118 h200 a18,18 0 0,1 18,18 v6 a18,18 0 0,1 -18,18 h-200 a18,18 0 0,1 -18,-18 v-6 a18,18 0 0,1 18,-18 z">
+    <path android:pathData="M60,118 h200 a18,18 0 0,1 18,18 v6 a18,18 0 0,1 -18,18 h-200 a18,18 0 0,1 -18,-18 v-6 a18,18 0 0,1 18,-18 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="160"
-                android:startY="118"
                 android:endX="160"
                 android:endY="160"
+                android:startX="160"
+                android:startY="118"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#B3252B42" />
-                <item android:offset="0.4" android:color="#99161A2B" />
-                <item android:offset="1.0" android:color="#D90E101D" />
+                <item
+                    android:color="#B3252B42"
+                    android:offset="0.0" />
+                <item
+                    android:color="#99161A2B"
+                    android:offset="0.4" />
+                <item
+                    android:color="#D90E101D"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- Dock Specular Top Gloss Sheen -->
-    <path
-        android:pathData="M60,118 h200 a18,18 0 0,1 18,18 v-10 a18,18 0 0,0 -18,-8 h-200 a18,18 0 0,0 -18,8 v10 a18,18 0 0,1 18,-18 z">
+    <path android:pathData="M60,118 h200 a18,18 0 0,1 18,18 v-10 a18,18 0 0,0 -18,-8 h-200 a18,18 0 0,0 -18,8 v10 a18,18 0 0,1 18,-18 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="160"
-                android:startY="118"
                 android:endX="160"
                 android:endY="136"
+                android:startX="160"
+                android:startY="118"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#80FFFFFF" />
-                <item android:offset="1.0" android:color="#00FFFFFF" />
+                <item
+                    android:color="#80FFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00FFFFFF"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -97,93 +121,100 @@
         android:strokeWidth="1.2">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="42"
-                android:startY="118"
                 android:endX="278"
                 android:endY="160"
+                android:startX="42"
+                android:startY="118"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#AA00E5FF" />
-                <item android:offset="0.3" android:color="#44FFFFFF" />
-                <item android:offset="0.7" android:color="#1AFFFFFF" />
-                <item android:offset="1.0" android:color="#6600B0FF" />
+                <item
+                    android:color="#AA00E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#44FFFFFF"
+                    android:offset="0.3" />
+                <item
+                    android:color="#1AFFFFFF"
+                    android:offset="0.7" />
+                <item
+                    android:color="#6600B0FF"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- App Icon Tile 1 (Leftmost: Amber / Orange) -->
-    <path
-        android:pathData="M70,126 h22 a5,5 0 0,1 5,5 v12 a5,5 0 0,1 -5,5 h-22 a5,5 0 0,1 -5,-5 v-12 a5,5 0 0,1 5,-5 z">
+    <path android:pathData="M70,126 h22 a5,5 0 0,1 5,5 v12 a5,5 0 0,1 -5,5 h-22 a5,5 0 0,1 -5,-5 v-12 a5,5 0 0,1 5,-5 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="81"
-                android:startY="126"
                 android:endX="81"
                 android:endY="148"
+                android:startX="81"
+                android:startY="126"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF9100" />
-                <item android:offset="1.0" android:color="#FF3D00" />
+                <item
+                    android:color="#FF9100"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF3D00"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Icon 1 Glyphs -->
     <path
         android:pathData="M76,137 l7,-6 l7,6"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
 
     <!-- App Icon Tile 2 (Purple / Play Tile) -->
-    <path
-        android:pathData="M110,125 h24 a6,6 0 0,1 6,6 v14 a6,6 0 0,1 -6,6 h-24 a6,6 0 0,1 -6,-6 v-14 a6,6 0 0,1 6,-6 z">
+    <path android:pathData="M110,125 h24 a6,6 0 0,1 6,6 v14 a6,6 0 0,1 -6,6 h-24 a6,6 0 0,1 -6,-6 v-14 a6,6 0 0,1 6,-6 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="122"
-                android:startY="125"
                 android:endX="122"
                 android:endY="151"
+                android:startX="122"
+                android:startY="125"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#7C4DFF" />
-                <item android:offset="1.0" android:color="#512DA8" />
+                <item
+                    android:color="#7C4DFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#512DA8"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Play symbol -->
     <path
-        android:pathData="M119,132 l9,5.5 l-9,5.5 z"
-        android:fillColor="#FFFFFF" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M119,132 l9,5.5 l-9,5.5 z" />
 
-    <!-- App Icon Tile 3 (Center: Active Magnified Tile - Red Netflix style) -->
-    <!-- Magnified Lift & Elevation Shadow -->
-    <path
-        android:pathData="M140,104 h38 a8,8 0 0,1 8,8 v24 a8,8 0 0,1 -8,8 h-38 a8,8 0 0,1 -8,-8 v-24 a8,8 0 0,1 8,-8 z">
+    <!-- App Icon Tile 3 (Center: Active Magnified Tile) -->
+    <path android:pathData="M140,104 h38 a8,8 0 0,1 8,8 v24 a8,8 0 0,1 -8,8 h-38 a8,8 0 0,1 -8,-8 v-24 a8,8 0 0,1 8,-8 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="159"
-                android:startY="104"
                 android:endX="159"
                 android:endY="144"
+                android:startX="159"
+                android:startY="104"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#E50914" />
-                <item android:offset="1.0" android:color="#8A050B" />
+                <item
+                    android:color="#E50914"
+                    android:offset="0.0" />
+                <item
+                    android:color="#8A050B"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Magnified Tile Glow Rim -->
     <path
         android:pathData="M140,104 h38 a8,8 0 0,1 8,8 v24 a8,8 0 0,1 -8,8 h-38 a8,8 0 0,1 -8,-8 v-24 a8,8 0 0,1 8,-8 z"
-        android:strokeColor="#80FFFFFF"
-        android:strokeWidth="1.2" />
-    <!-- Floating Tooltip above active center tile -->
+        android:strokeColor="#CC00E5FF"
+        android:strokeWidth="1.4" />
     <path
-        android:pathData="M142,88 h34 a7,7 0 0,1 7,7 v0 a7,7 0 0,1 -7,7 h-34 a7,7 0 0,1 -7,-7 v0 a7,7 0 0,1 7,-7 z"
-        android:fillColor="#E61C1D2A"
-        android:strokeColor="#3300E5FF"
-        android:strokeWidth="0.8" />
-    <!-- Tooltip arrow -->
-    <path
-        android:pathData="M157,102 l2,3 l2,-3 z"
-        android:fillColor="#E61C1D2A" />
+        android:fillColor="#00E5FF"
+        android:pathData="M153,149 h12 a1.5,1.5 0 0,1 1.5,1.5 v0 a1.5,1.5 0 0,1 -1.5,1.5 h-12 a1.5,1.5 0 0,1 -1.5,-1.5 v0 a1.5,1.5 0 0,1 1.5,-1.5 z" />
+
     <!-- Center tile TV icon graphic -->
     <path
         android:pathData="M152,118 h14 a3,3 0 0,1 3,3 v8 a3,3 0 0,1 -3,3 h-14 a3,3 0 0,1 -3,-3 v-8 a3,3 0 0,1 3,-3 z"
@@ -192,106 +223,134 @@
     <path
         android:pathData="M156,135 h6"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
 
     <!-- App Icon Tile 4 (Emerald Green Spotify style) -->
-    <path
-        android:pathData="M188,125 h24 a6,6 0 0,1 6,6 v14 a6,6 0 0,1 -6,6 h-24 a6,6 0 0,1 -6,-6 v-14 a6,6 0 0,1 6,-6 z">
+    <path android:pathData="M188,125 h24 a6,6 0 0,1 6,6 v14 a6,6 0 0,1 -6,6 h-24 a6,6 0 0,1 -6,-6 v-14 a6,6 0 0,1 6,-6 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="200"
-                android:startY="125"
                 android:endX="200"
                 android:endY="151"
+                android:startX="200"
+                android:startY="125"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#1ED760" />
-                <item android:offset="1.0" android:color="#128238" />
+                <item
+                    android:color="#1ED760"
+                    android:offset="0.0" />
+                <item
+                    android:color="#128238"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Music arcs -->
     <path
         android:pathData="M195,134 a8,8 0 0,1 10,0"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
     <path
         android:pathData="M196.5,138 a6,6 0 0,1 7,0"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.4"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
 
     <!-- App Icon Tile 5 (Rightmost: Cyan / Blue) -->
-    <path
-        android:pathData="M228,126 h22 a5,5 0 0,1 5,5 v12 a5,5 0 0,1 -5,5 h-22 a5,5 0 0,1 -5,-5 v-12 a5,5 0 0,1 5,-5 z">
+    <path android:pathData="M228,126 h22 a5,5 0 0,1 5,5 v12 a5,5 0 0,1 -5,5 h-22 a5,5 0 0,1 -5,-5 v-12 a5,5 0 0,1 5,-5 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="239"
-                android:startY="126"
                 android:endX="239"
                 android:endY="148"
+                android:startX="239"
+                android:startY="126"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#00E5FF" />
-                <item android:offset="1.0" android:color="#00838F" />
+                <item
+                    android:color="#00E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00838F"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Star/Settings mark -->
     <path
         android:pathData="M239,132 v8 M235,136 h8"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
 
-    <!-- Title Branding Elements (Top Center) -->
-    <!-- Stylized Modern Glass Pill Badge -->
+    <!-- Top Brand Glass Pill Badge -->
     <path
-        android:pathData="M90,32 h140 a14,14 0 0,1 14,14 v0 a14,14 0 0,1 -14,14 h-140 a14,14 0 0,1 -14,-14 v0 a14,14 0 0,1 14,-14 z"
-        android:fillColor="#331A2138"
+        android:fillColor="#401A2138"
+        android:pathData="M88,26 h144 a16,16 0 0,1 16,16 v0 a16,16 0 0,1 -16,16 h-144 a16,16 0 0,1 -16,-16 v0 a16,16 0 0,1 16,-16 z"
         android:strokeWidth="1.2">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="76"
-                android:startY="32"
-                android:endX="244"
-                android:endY="60"
+                android:endX="248"
+                android:endY="58"
+                android:startX="72"
+                android:startY="26"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#8000E5FF" />
-                <item android:offset="1.0" android:color="#2000E5FF" />
+                <item
+                    android:color="#9900E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#33FFFFFF"
+                    android:offset="0.5" />
+                <item
+                    android:color="#6600B0FF"
+                    android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Liquid Switcher Vector Icon in Badge -->
-    <!-- TV frame -->
+    <!-- Mini Emblem Inside Pill -->
     <path
-        android:pathData="M100,40 h14 a2,2 0 0,1 2,2 v8 a2,2 0 0,1 -2,2 h-14 a2,2 0 0,1 -2,-2 v-8 a2,2 0 0,1 2,-2 z"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="1.4" />
+        android:fillColor="#2EFFFFFF"
+        android:pathData="M88,37 h8 a2,2 0 0,1 2,2 v7 a2,2 0 0,1 -2,2 h-8 a2,2 0 0,1 -2,-2 v-7 a2,2 0 0,1 2,-2 z"
+        android:strokeColor="#80FFFFFF"
+        android:strokeWidth="0.9" />
     <path
-        android:pathData="M104,54 h6"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="1.4"
-        android:strokeLineCap="round" />
-    <!-- Double arrow switcher symbols -->
+        android:pathData="M96,34 h10 a2.5,2.5 0 0,1 2.5,2.5 v10 a2.5,2.5 0 0,1 -2.5,2.5 h-10 a2.5,2.5 0 0,1 -2.5,-2.5 v-10 a2.5,2.5 0 0,1 2.5,-2.5 z"
+        android:strokeColor="#D9FFFFFF"
+        android:strokeWidth="0.9">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="101"
+                android:endY="49"
+                android:startX="101"
+                android:startY="34"
+                android:type="linear">
+                <item
+                    android:color="#00E5FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#0091EA"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
-        android:pathData="M124,44 l4,-4 l4,4 M132,48 l-4,4 l-4,-4"
+        android:pathData="M97.5,40 h6.5 l-1.6,-1.6 M104,43.5 h-6.5 l1.6,1.6"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.4"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.2" />
 
-    <!-- Brand Typography Vector Dots (Representing "LIQUID SWITCHER") -->
+    <!-- Geometric Vector Logotype: "LIQUID" (#FFFFFF) -->
     <path
-        android:pathData="M144,46 h40"
+        android:pathData="M119,38 v8 h5 M128,38 v8 M133.5,38 h2.5 a1.5,1.5 0 0,1 1.5,1.5 v5 a1.5,1.5 0 0,1 -1.5,1.5 h-2.5 a1.5,1.5 0 0,1 -1.5,-1.5 v-5 a1.5,1.5 0 0,1 1.5,-1.5 z M136,44 l2,2.2 M142,38 v6.5 a1.5,1.5 0 0,0 1.5,1.5 h2.5 a1.5,1.5 0 0,0 1.5,-1.5 v-6.5 M151.5,38 v8 M155.5,38 v8 h2.8 a2.2,2.2 0 0,0 2.2,-2.2 v-3.6 a2.2,2.2 0 0,0 -2.2,-2.2 z"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.2"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
+
+    <!-- Geometric Vector Logotype: "SWITCHER" (#00E5FF) -->
     <path
-        android:pathData="M144,52 h24"
+        android:pathData="M172,39 c0,-1 -1,-1 -2.4,-1 s-2.4,0.8 -2.4,1.8 c0,1.2 1,1.6 2.4,2 c1.4,0.4 2.4,0.8 2.4,2.2 c0,1.2 -1,2 -2.4,2 s-2.4,-0.5 -2.4,-1.2 M175.5,38 l1.5,8 l1.8,-4.8 l1.8,4.8 l1.5,-8 M186,38 v8 M189.5,38 h5.8 M192.4,38 v8 M204,39.5 a2,1.5 0 0,0 -2,-1.5 h-1 a2,2 0 0,0 -2,2 v4 a2,2 0 0,0 2,2 h1 a2,1.5 0 0,0 2,-1.5 M208,38 v8 M213,38 v8 M208,42 h5 M222,38 h-5 v8 h5 M217,42 h4 M226,46 v-8 h3.2 a1.8,1.8 0 0,1 1.8,1.8 v0.4 a1.8,1.8 0 0,1 -1.8,1.8 h-3.2 M228.5,42 l2.8,4"
         android:strokeColor="#00E5FF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
 
 </vector>

@@ -2,44 +2,72 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
     android:clipChildren="false"
-    android:clipToPadding="false">
+    android:clipToPadding="false"
+    android:orientation="vertical">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/section_dock_customization"
+        android:fontFamily="sans-serif-medium"
+        android:text="@string/pane_switcher_look_title"
         android:textColor="@color/text_primary"
-        android:textSize="20sp"
-        android:fontFamily="sans-serif-medium" />
+        android:textSize="20sp" />
 
+    <!-- HUD & Indicator Toggles (Side-by-Side) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <include
+            android:id="@+id/rowAppName"
+            layout="@layout/view_settings_row_toggle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1" />
+
+        <include
+            android:id="@+id/rowCountdown"
+            layout="@layout/view_settings_row_toggle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1" />
+
+    </LinearLayout>
+
+    <!-- 4 Full-Width Sliders -->
     <include
         android:id="@+id/rowDockSize"
         layout="@layout/view_settings_row_slider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="6dp" />
 
     <include
         android:id="@+id/rowDockTransparency"
         layout="@layout/view_settings_row_slider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="6dp" />
 
     <include
         android:id="@+id/rowDockMargin"
         layout="@layout/view_settings_row_slider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="6dp" />
 
     <include
         android:id="@+id/rowDockDim"
         layout="@layout/view_settings_row_slider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="6dp" />
 
 </LinearLayout>

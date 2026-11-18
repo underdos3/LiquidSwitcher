@@ -4,17 +4,17 @@
     android:id="@+id/llItemRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:gravity="center_horizontal|bottom"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="8dp"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:focusable="false">
+    android:focusable="false"
+    android:gravity="center_horizontal|bottom"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="8dp">
 
-    <!-- Icon container with squircle outline and zero border -->
+    <!-- Icon container with squircle backing plate -->
     <FrameLayout
         android:id="@+id/flIconContainer"
         android:layout_width="66dp"
@@ -27,11 +27,11 @@
             android:id="@+id/ivOverlayAppIcon"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="fitCenter"
             android:adjustViewBounds="true"
             android:alpha="1.0"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.MacDockIcon"
-            android:importantForAccessibility="no" />
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MacDockIcon" />
     </FrameLayout>
 
 </LinearLayout>

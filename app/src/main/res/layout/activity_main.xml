@@ -4,34 +4,35 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/bg_root"
-    android:paddingStart="24dp"
-    android:paddingEnd="24dp"
-    android:paddingTop="20dp"
-    android:paddingBottom="20dp">
+    android:orientation="vertical"
+    android:paddingStart="48dp"
+    android:paddingTop="22dp"
+    android:paddingEnd="48dp"
+    android:paddingBottom="22dp">
 
     <!-- App Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
+        android:layout_marginBottom="14dp"
         android:gravity="center_vertical"
-        android:layout_marginBottom="20dp">
+        android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/app_name"
             android:src="@drawable/ic_launcher" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
+            android:fontFamily="sans-serif-medium"
             android:text="@string/app_name"
             android:textColor="@color/text_primary"
-            android:textSize="22sp"
-            android:fontFamily="sans-serif-medium" />
+            android:textSize="22sp" />
 
         <Space
             android:layout_width="0dp"
@@ -41,14 +42,14 @@
         <LinearLayout
             android:id="@+id/tvServiceStatus"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:layout_height="40dp"
             android:background="@drawable/bg_status_pill"
-            android:paddingStart="16dp"
-            android:paddingEnd="18dp"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="18dp">
 
             <View
                 android:id="@+id/serviceStatusDot"
@@ -61,10 +62,10 @@
                 android:id="@+id/tvServiceStatusLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
                 android:text="@string/service_status_active"
                 android:textColor="@color/text_secondary"
-                android:textSize="14sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="14sp" />
 
         </LinearLayout>
 
@@ -78,41 +79,44 @@
 
         <!-- Navigation Rail -->
         <LinearLayout
-            android:layout_width="220dp"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:layout_width="240dp"
+            android:layout_height="match_parent"
             android:background="@drawable/bg_settings_card"
-            android:padding="10dp"
             android:clipChildren="false"
-            android:clipToPadding="false">
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:padding="12dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:layout_marginBottom="10dp"
+                android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.12"
                 android:text="@string/settings_rail_label"
                 android:textAllCaps="true"
                 android:textColor="@color/text_muted"
-                android:textSize="11sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="11sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/tabSwitching"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:background="@drawable/bg_settings_tab"
+                android:drawableStart="@drawable/ic_remote"
+                android:drawablePadding="12dp"
+                android:drawableTint="@color/selector_settings_tab_text"
+                android:focusable="true"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/tab_switching"
                 android:textAllCaps="false"
                 android:textColor="@color/selector_settings_tab_text"
-                android:textSize="16sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="20dp"
-                android:paddingEnd="12dp"
-                android:focusable="true"
-                android:stateListAnimator="@null" />
+                android:textSize="15sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/tabApps"
@@ -120,47 +124,37 @@
                 android:layout_height="52dp"
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_settings_tab"
+                android:drawableStart="@drawable/ic_apps_grid"
+                android:drawablePadding="12dp"
+                android:drawableTint="@color/selector_settings_tab_text"
+                android:focusable="true"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/tab_apps"
                 android:textAllCaps="false"
                 android:textColor="@color/selector_settings_tab_text"
-                android:textSize="16sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="20dp"
-                android:paddingEnd="12dp"
-                android:focusable="true"
-                android:stateListAnimator="@null" />
+                android:textSize="15sp" />
 
             <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/tabDockSizing"
+                android:id="@+id/tabSwitcherLook"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_settings_tab"
-                android:text="@string/tab_dock_sizing"
+                android:drawableStart="@drawable/ic_dock_size"
+                android:drawablePadding="12dp"
+                android:drawableTint="@color/selector_settings_tab_text"
+                android:focusable="true"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
+                android:text="@string/tab_switcher_look"
                 android:textAllCaps="false"
                 android:textColor="@color/selector_settings_tab_text"
-                android:textSize="16sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="20dp"
-                android:paddingEnd="12dp"
-                android:focusable="true"
-                android:stateListAnimator="@null" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/tabDockAppearance"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_settings_tab"
-                android:text="@string/tab_dock_appearance"
-                android:textAllCaps="false"
-                android:textColor="@color/selector_settings_tab_text"
-                android:textSize="16sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="20dp"
-                android:paddingEnd="12dp"
-                android:focusable="true"
-                android:stateListAnimator="@null" />
+                android:textSize="15sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/tabShortcuts"
@@ -168,15 +162,32 @@
                 android:layout_height="52dp"
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_settings_tab"
+                android:drawableStart="@drawable/ic_bolt"
+                android:drawablePadding="12dp"
+                android:drawableTint="@color/selector_settings_tab_text"
+                android:focusable="true"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/tab_shortcuts"
                 android:textAllCaps="false"
                 android:textColor="@color/selector_settings_tab_text"
-                android:textSize="16sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="20dp"
-                android:paddingEnd="12dp"
-                android:focusable="true"
-                android:stateListAnimator="@null" />
+                android:textSize="15sp" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginBottom="4dp"
+                android:text="Liquid Switcher v2.0"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
 
         </LinearLayout>
 
@@ -184,8 +195,8 @@
         <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:layout_marginStart="20dp"
+            android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false">
 
@@ -197,68 +208,44 @@
                 android:clipToPadding="false"
                 android:scrollbars="none">
 
-                <androidx.constraintlayout.widget.ConstraintLayout
+                <FrameLayout
+                    android:id="@+id/paneHost"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="24dp">
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="16dp">
 
-                    <androidx.constraintlayout.widget.Guideline
-                        android:id="@+id/paneCenter"
-                        android:layout_width="wrap_content"
+                    <include
+                        android:id="@+id/paneSwitching"
+                        layout="@layout/pane_switching"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <include
+                        android:id="@+id/paneApps"
+                        layout="@layout/pane_apps"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        app:layout_constraintGuide_percent="0.5" />
+                        android:visibility="gone" />
 
-                    <FrameLayout
-                        android:id="@+id/paneHost"
-                        android:layout_width="0dp"
+                    <include
+                        android:id="@+id/paneDockSizing"
+                        layout="@layout/pane_dock_sizing"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        app:layout_constraintWidth_max="980dp"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintHorizontal_bias="0.5">
+                        android:visibility="gone"
+                        tools:visibility="visible" />
 
-                        <include
-                            android:id="@+id/paneSwitching"
-                            layout="@layout/pane_switching"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
+                    <include
+                        android:id="@+id/paneShortcuts"
+                        layout="@layout/pane_shortcuts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
 
-                        <include
-                            android:id="@+id/paneApps"
-                            layout="@layout/pane_apps"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
-
-                        <include
-                            android:id="@+id/paneDockSizing"
-                            layout="@layout/pane_dock_sizing"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
-
-                        <include
-                            android:id="@+id/paneDockAppearance"
-                            layout="@layout/pane_dock_appearance"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
-
-                        <include
-                            android:id="@+id/paneShortcuts"
-                            layout="@layout/pane_shortcuts"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone"
-                            tools:visibility="visible" />
-
-                    </FrameLayout>
-
-                </androidx.constraintlayout.widget.ConstraintLayout>
+                </FrameLayout>
 
             </ScrollView>
 

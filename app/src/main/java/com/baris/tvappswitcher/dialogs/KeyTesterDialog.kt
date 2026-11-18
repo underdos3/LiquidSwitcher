@@ -1,7 +1,11 @@
 package com.baris.tvappswitcher.dialogs
 
 import android.content.Context
+import android.view.Gravity
 import android.view.KeyEvent
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -27,18 +31,43 @@ class KeyTesterDialog(
     fun show() {
         ConfigManager.setListening(context, true, "TEST")
 
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(32.dp, 24.dp, 32.dp, 16.dp)
+        }
+
+        val iconBadge = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(56.dp, 56.dp)
+            setBackgroundResource(R.drawable.bg_keycap_badge)
+            val icon = ImageView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(28.dp, 28.dp, Gravity.CENTER)
+                setImageResource(R.drawable.ic_gamepad)
+                setColorFilter(ContextCompat.getColor(context, R.color.accent_primary))
+            }
+            addView(icon)
+        }
+        container.addView(iconBadge)
+
         val tv = TextView(context).apply {
-            setPadding(48.dp, 36.dp, 48.dp, 28.dp)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = 16.dp
+            }
+            gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-            textSize = 16f
+            textSize = 15f
             text = context.getString(R.string.dialog_test_key_msg)
-            setLineSpacing(0f, 1.3f)
+            setLineSpacing(0f, 1.35f)
         }
         testDialogTextView = tv
+        container.addView(tv)
 
         dialog = AlertDialog.Builder(context)
             .setTitle(R.string.dialog_test_key_title)
-            .setView(tv)
+            .setView(container)
             .setCancelable(true)
             .setPositiveButton(R.string.done) { _, _ ->
                 ConfigManager.setListening(context, false)

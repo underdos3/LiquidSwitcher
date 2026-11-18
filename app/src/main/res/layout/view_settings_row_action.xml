@@ -5,11 +5,11 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:minHeight="76dp"
+    android:minHeight="66dp"
     android:paddingStart="20dp"
     android:paddingEnd="18dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp"
+    android:paddingTop="9dp"
+    android:paddingBottom="9dp"
     android:background="@drawable/bg_settings_row"
     android:clickable="true"
     android:focusable="true"
@@ -21,6 +21,9 @@
         android:layout_width="24dp"
         android:layout_height="24dp"
         android:layout_marginEnd="18dp"
+        android:duplicateParentState="true"
+        android:tint="@color/selector_settings_icon"
+        tools:ignore="UseAppTint"
         tools:src="@drawable/ic_arrow_forward" />
 
     <LinearLayout

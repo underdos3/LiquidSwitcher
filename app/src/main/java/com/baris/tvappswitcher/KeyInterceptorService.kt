@@ -27,7 +27,7 @@ class KeyInterceptorService : AccessibilityService() {
                     "com.baris.tvappswitcher.TRIGGER_OVERLAY",
                     "com.baris.tvappswitcher.TRIGGER_NEXT",
                     -> {
-                        if (overlay.isShowing()) {
+                        if (overlay.isShowing() && !overlay.isInPreviewMode()) {
                             overlay.next()
                             playNavSound()
                         } else {
@@ -35,7 +35,7 @@ class KeyInterceptorService : AccessibilityService() {
                         }
                     }
                     "com.baris.tvappswitcher.TRIGGER_PREV" -> {
-                        if (overlay.isShowing()) {
+                        if (overlay.isShowing() && !overlay.isInPreviewMode()) {
                             overlay.prev()
                             playNavSound()
                         } else {
@@ -43,9 +43,12 @@ class KeyInterceptorService : AccessibilityService() {
                         }
                     }
                     "com.baris.tvappswitcher.TRIGGER_CONFIRM" -> {
-                        if (overlay.isShowing()) {
+                        if (overlay.isShowing() && !overlay.isInPreviewMode()) {
                             overlay.confirmAndLaunch()
                         }
+                    }
+                    ACTION_PREVIEW_OVERLAY -> {
+                        showLivePreview()
                     }
                     "com.baris.tvappswitcher.TRIGGER_DISMISS",
                     @Suppress("DEPRECATION")
@@ -67,6 +70,7 @@ class KeyInterceptorService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         SoundCueHelper.init(this)
         overlay = AppSwitcherOverlay(this)
         AppRepository.init(this)
@@ -78,6 +82,7 @@ class KeyInterceptorService : AccessibilityService() {
                 addAction("com.baris.tvappswitcher.TRIGGER_PREV")
                 addAction("com.baris.tvappswitcher.TRIGGER_CONFIRM")
                 addAction("com.baris.tvappswitcher.TRIGGER_DISMISS")
+                addAction(ACTION_PREVIEW_OVERLAY)
                 @Suppress("DEPRECATION")
                 addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -92,6 +97,9 @@ class KeyInterceptorService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (instance === this) {
+            instance = null
+        }
         SoundCueHelper.release()
         try {
             if (this::overlay.isInitialized) {
@@ -109,6 +117,7 @@ class KeyInterceptorService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         try {
             val info = serviceInfo ?: AccessibilityServiceInfo()
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
@@ -187,8 +196,8 @@ class KeyInterceptorService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
-        // Instant microsecond bypass for standard navigation keys when overlay is not visible
-        if ((!this::overlay.isInitialized || !overlay.isVisible()) && !ConfigManager.isListening(this)) {
+        // Instant microsecond bypass for standard navigation keys when overlay is not actively intercepting
+        if ((!this::overlay.isInitialized || !overlay.isVisible() || overlay.isInPreviewMode()) && !ConfigManager.isListening(this)) {
             if (isStandardNavKey(keyCode)) return false
         }
 
@@ -228,8 +237,8 @@ class KeyInterceptorService : AccessibilityService() {
         val customMappings = ConfigManager.getCustomMappings(this)
         val singleKeyMode = ConfigManager.isSingleKeyMode(this)
 
-        // 2. If Overlay is Currently Visible on Screen (Showing or Dismissing)
-        if (overlay.isVisible()) {
+        // 2. If Overlay is Currently Visible on Screen (Showing or Dismissing), ignoring live preview mode
+        if (overlay.isVisible() && !overlay.isInPreviewMode()) {
             val isHandledNavKey =
                 when (keyCode) {
                     nextKey, prevKey,
@@ -335,6 +344,43 @@ class KeyInterceptorService : AccessibilityService() {
 
         overlay.show(apps, targetIndex) { selectedApp ->
             launchApp(selectedApp.packageName)
+        }
+    }
+
+    fun showLivePreview() {
+        if (!this::overlay.isInitialized) return
+        val apps = AppRepository.getFilteredAndSortedApps(this)
+        overlay.showOrUpdatePreview(apps)
+    }
+
+    fun hideLivePreviewIfActive() {
+        if (this::overlay.isInitialized && overlay.isInPreviewMode()) {
+            overlay.dismiss()
+        }
+    }
+
+    companion object {
+        private const val ACTION_PREVIEW_OVERLAY = "com.baris.tvappswitcher.PREVIEW_OVERLAY"
+
+        @Volatile
+        var instance: KeyInterceptorService? = null
+            private set
+
+        fun triggerLivePreview(context: Context) {
+            val service = instance
+            if (service != null) {
+                service.showLivePreview()
+            } else {
+                context.sendBroadcast(
+                    Intent(ACTION_PREVIEW_OVERLAY).apply {
+                        setPackage(context.packageName)
+                    },
+                )
+            }
+        }
+
+        fun dismissLivePreview() {
+            instance?.hideLivePreviewIfActive()
         }
     }
 

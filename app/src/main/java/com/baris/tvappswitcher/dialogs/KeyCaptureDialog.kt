@@ -1,8 +1,14 @@
 package com.baris.tvappswitcher.dialogs
 
 import android.content.Context
+import android.view.Gravity
 import android.view.KeyEvent
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import com.baris.tvappswitcher.ConfigManager
 import com.baris.tvappswitcher.R
 
@@ -25,9 +31,58 @@ class KeyCaptureDialog(
     fun show() {
         ConfigManager.setListening(context, true, target)
 
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(32.dp, 24.dp, 32.dp, 16.dp)
+        }
+
+        val iconBadge = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(56.dp, 56.dp)
+            setBackgroundResource(R.drawable.bg_keycap_badge)
+            val icon = ImageView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(28.dp, 28.dp, Gravity.CENTER)
+                setImageResource(R.drawable.ic_remote)
+                setColorFilter(ContextCompat.getColor(context, R.color.accent_primary))
+            }
+            addView(icon)
+        }
+        container.addView(iconBadge)
+
+        val parts = context.getString(R.string.dialog_press_remote_key).split("\n\n")
+        val tvPrompt = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = 16.dp
+            }
+            gravity = Gravity.CENTER
+            text = parts.firstOrNull().orEmpty()
+            textSize = 16f
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+        }
+        container.addView(tvPrompt)
+
+        if (parts.size > 1) {
+            val tvHint = TextView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    topMargin = 8.dp
+                }
+                gravity = Gravity.CENTER
+                text = parts.drop(1).joinToString("\n\n")
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            }
+            container.addView(tvHint)
+        }
+
         dialog = AlertDialog.Builder(context)
             .setTitle(title)
-            .setMessage(R.string.dialog_press_remote_key)
+            .setView(container)
             .setCancelable(true)
             .setNegativeButton(R.string.cancel) { _, _ ->
                 ConfigManager.setListening(context, false)
@@ -75,4 +130,7 @@ class KeyCaptureDialog(
         }
         return this
     }
+
+    private val Int.dp: Int
+        get() = (this * context.resources.displayMetrics.density).toInt()
 }

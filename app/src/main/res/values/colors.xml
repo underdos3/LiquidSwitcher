@@ -25,14 +25,14 @@
     <!-- Settings Surface Hierarchy -->
     <color name="surface_hover">#0DFFFFFF</color>
     <color name="surface_rail">#16161F</color>
-    <color name="surface_row_focused">#1FFFFFFF</color>
+    <color name="surface_row_focused">#25293E</color>
 
     <!-- Controls & States -->
     <color name="btn_bg_normal">#242436</color>
     <color name="btn_stroke_normal">#4A4A68</color>
     <color name="btn_stroke_focused">#FFFFFF</color>
-    <color name="switch_track_on">#34C759</color>
-    <color name="switch_track_off">#323344</color>
+    <color name="switch_track_on">#00B8D4</color>
+    <color name="switch_track_off">#2A2E42</color>
 
     <!-- Legacy / Compatibility Colors -->
     <color name="black">#FF000000</color>

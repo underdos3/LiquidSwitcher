@@ -5,11 +5,12 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center_horizontal|bottom"
+    android:background="@drawable/bg_overlay_bottom_scrim"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:paddingStart="32dp"
     android:paddingEnd="32dp"
-    android:paddingTop="24dp"
+    android:paddingTop="56dp"
     android:paddingBottom="24dp">
 
     <!-- Floating Dock Tooltip for the active app name & countdown -->

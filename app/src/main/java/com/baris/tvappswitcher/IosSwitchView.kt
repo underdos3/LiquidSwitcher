@@ -42,10 +42,14 @@ constructor(
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
+    private val trackBorderPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = maxOf(1f, 1f * density)
+        }
     private val thumbPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.WHITE
             setShadowLayer(2.5f * density, 0f, 1.5f * density, 0x4D000000)
         }
     private val focusRingPaint =
@@ -55,8 +59,12 @@ constructor(
             color = Color.parseColor("#00E5FF")
         }
 
-    private val offTrackColor = Color.parseColor("#38394A")
-    private val onTrackColor = Color.parseColor("#34C759")
+    private val offTrackColor = Color.parseColor("#2A2E42")
+    private val onTrackColor = Color.parseColor("#00B8D4")
+    private val offBorderColor = Color.parseColor("#40FFFFFF")
+    private val onBorderColor = Color.parseColor("#8000E5FF")
+    private val offThumbColor = Color.parseColor("#A0A6BE")
+    private val onThumbColor = Color.WHITE
 
     private var isCheckedState = false
     private var progress = 0f
@@ -166,13 +174,13 @@ constructor(
         trackRect.set(padding, padding, w - padding, h - padding)
         val trackRadius = trackRect.height() / 2f
 
-        // Color interpolation
-        val r = (Color.red(offTrackColor) + (Color.red(onTrackColor) - Color.red(offTrackColor)) * progress).toInt()
-        val g = (Color.green(offTrackColor) + (Color.green(onTrackColor) - Color.green(offTrackColor)) * progress).toInt()
-        val b = (Color.blue(offTrackColor) + (Color.blue(onTrackColor) - Color.blue(offTrackColor)) * progress).toInt()
-        trackPaint.color = Color.rgb(r, g, b)
+        // Color interpolation for track, border, and thumb
+        trackPaint.color = lerpColor(offTrackColor, onTrackColor, progress)
+        trackBorderPaint.color = lerpColor(offBorderColor, onBorderColor, progress)
+        thumbPaint.color = lerpColor(offThumbColor, onThumbColor, progress)
 
         canvas.drawRoundRect(trackRect, trackRadius, trackRadius, trackPaint)
+        canvas.drawRoundRect(trackRect, trackRadius, trackRadius, trackBorderPaint)
 
         // Draw TV focus ring when focused and window has focus
         if (isFocused && hasWindowFocus()) {
@@ -186,7 +194,7 @@ constructor(
             canvas.drawRoundRect(focusRingRect, trackRadius + ringPad, trackRadius + ringPad, focusRingPaint)
         }
 
-        // Draw smooth white thumb
+        // Draw smooth thumb
         val thumbRadius = (trackRect.height() - 4f * density) / 2f
         val minThumbX = trackRect.left + 2f * density + thumbRadius
         val maxThumbX = trackRect.right - 2f * density - thumbRadius
@@ -194,6 +202,18 @@ constructor(
         val thumbY = trackRect.centerY()
 
         canvas.drawCircle(thumbX, thumbY, thumbRadius, thumbPaint)
+    }
+
+    private fun lerpColor(
+        startColor: Int,
+        endColor: Int,
+        fraction: Float,
+    ): Int {
+        val a = (Color.alpha(startColor) + (Color.alpha(endColor) - Color.alpha(startColor)) * fraction).toInt()
+        val r = (Color.red(startColor) + (Color.red(endColor) - Color.red(startColor)) * fraction).toInt()
+        val g = (Color.green(startColor) + (Color.green(endColor) - Color.green(startColor)) * fraction).toInt()
+        val b = (Color.blue(startColor) + (Color.blue(endColor) - Color.blue(startColor)) * fraction).toInt()
+        return Color.argb(a, r, g, b)
     }
 
     override fun onDetachedFromWindow() {

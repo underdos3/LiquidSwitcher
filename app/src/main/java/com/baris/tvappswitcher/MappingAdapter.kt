@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 
 class MappingAdapter(
@@ -23,6 +24,7 @@ class MappingAdapter(
         val tvKeyCode: TextView = view.findViewById(R.id.tvKeyCode)
         val ivIcon: ImageView = view.findViewById(R.id.ivAppIcon)
         val tvName: TextView = view.findViewById(R.id.tvAppName)
+        val tvDeleteHint: TextView = view.findViewById(R.id.tvDeleteHint)
     }
 
     override fun onCreateViewHolder(
@@ -48,7 +50,7 @@ class MappingAdapter(
         val cachedApp = AppRepository.getAllApps(context).find { it.packageName == packageName }
         if (cachedApp != null) {
             holder.tvName.text = cachedApp.name
-            holder.ivIcon.setImageDrawable(cachedApp.icon)
+            holder.ivIcon.setImageDrawable(AppRepository.getAppIcon(context, cachedApp))
         } else {
             try {
                 val appInfo = pm.getApplicationInfo(packageName, 0)
@@ -60,12 +62,30 @@ class MappingAdapter(
             }
         }
 
+        updateDeleteHintStyle(holder.tvDeleteHint, holder.itemView.hasFocus())
+        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+            updateDeleteHintStyle(holder.tvDeleteHint, hasFocus)
+        }
+
         holder.itemView.setOnClickListener {
             val pos = holder.bindingAdapterPosition
             if (pos != RecyclerView.NO_POSITION) {
                 onClick(keys[pos])
             }
         }
+    }
+
+    private fun updateDeleteHintStyle(
+        tvHint: TextView,
+        hasFocus: Boolean,
+    ) {
+        tvHint.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (hasFocus) R.color.status_inactive else R.color.text_muted,
+            ),
+        )
+        tvHint.alpha = if (hasFocus) 1.0f else 0.6f
     }
 
     override fun getItemCount() = keys.size

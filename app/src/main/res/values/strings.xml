@@ -28,9 +28,14 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_dock_sizing">Dock Sizing</string>
     <string name="tab_dock_appearance">Dock Look</string>
+    <string name="tab_switcher_look">Switcher Look</string>
     <string name="tab_shortcuts">Shortcuts</string>
     <string name="pane_apps_title">App Management</string>
     <string name="pane_dock_appearance_title">Dock Appearance</string>
+    <string name="pane_switcher_look_title">Switcher Look &amp; Studio</string>
+    <string name="section_geometry_glass">Geometry &amp; Glass Optics</string>
+    <string name="section_hud_indicators">HUD &amp; Indicators</string>
+    <string name="label_current_dock_sequence">CURRENT SWITCHER SEQUENCE</string>
     <string name="shortcuts_mapped_label">Mapped Shortcuts</string>
 
     <!-- Section 1: Switching & Timing -->
@@ -61,14 +66,14 @@
 
     <!-- Section 2: Dock Customization -->
     <string name="section_dock_customization">Dock Customization</string>
-    <string name="label_dock_size">Dock &amp; Icon Size</string>
-    <string name="label_dock_transparency">Dock Transparency</string>
-    <string name="label_dock_margin">Dock Bottom Margin (Overscan)</string>
-    <string name="label_dock_dim">Background Dimming</string>
-    <string name="label_show_app_name">Show App Name Over Icon</string>
-    <string name="desc_show_app_name">Displays floating application title above the focused dock icon</string>
-    <string name="label_show_countdown">Show Countdown Bar</string>
-    <string name="desc_show_countdown">Displays animated progress bar under tooltip</string>
+    <string name="label_dock_size">Dock Size</string>
+    <string name="label_dock_transparency">Transparency</string>
+    <string name="label_dock_margin">Bottom Margin</string>
+    <string name="label_dock_dim">Background Dim</string>
+    <string name="label_show_app_name">Show App Name</string>
+    <string name="desc_show_app_name">Floating title above icon</string>
+    <string name="label_show_countdown">Countdown Bar</string>
+    <string name="desc_show_countdown">Timer bar above dock</string>
     <string name="single_key_subtitle">Cycle apps using only one remote button</string>
     <string name="audio_cues_subtitle">Play subtle audio click on each step</string>
     <string name="btn_change_delay_fmt">Change (%1$s)</string>
@@ -79,9 +84,10 @@
 
     <!-- Section 3: Direct Shortcuts & Remote Key Tester -->
     <string name="section_direct_shortcuts">Quick App Shortcuts (Direct Launch)</string>
-    <string name="btn_add_shortcut">+ Add Key Shortcut</string>
+    <string name="btn_add_shortcut">Add Key Shortcut</string>
     <string name="btn_test_key">Remote Key Tester</string>
     <string name="no_shortcuts_hint">No direct shortcuts assigned yet. (e.g. Map Red button to YouTube)</string>
+    <string name="shortcut_remove_hint">Press OK to remove</string>
 
     <!-- Key Tester Dialog -->
     <string name="dialog_test_key_title">TV Remote Key Tester</string>
@@ -118,6 +124,9 @@
     <string name="move_down">▼ Move Down</string>
     <string name="move_to_bottom">⏬ Move to Bottom</string>
     <string name="reset_to_az">Reset to A-Z</string>
+    <string name="reorder_hint_focus">Press OK to move</string>
+    <string name="reorder_hint_grabbed">▲/▼ Move · OK to drop</string>
+    <string name="reorder_instructions">Select an app and press OK to grab it, then use Up/Down arrows to move it.</string>
 
     <!-- Toasts & Feedback -->
     <string name="order_reset_toast">Order reset to Alphabetical (A-Z)</string>
@@ -146,19 +155,19 @@
     <string name="dock_size_fmt">%1$d%% (%2$s)</string>
 
     <!-- Dock Transparency Labels -->
-    <string name="dock_trans_opaque">Opaque Solid</string>
-    <string name="dock_trans_frosted">Frosted Glass</string>
-    <string name="dock_trans_subtle">Subtle Glass</string>
-    <string name="dock_trans_clear">Clear Glass</string>
-    <string name="dock_trans_ultra">Ultra Transparent</string>
+    <string name="dock_trans_opaque">Opaque</string>
+    <string name="dock_trans_frosted">Frosted</string>
+    <string name="dock_trans_subtle">Subtle</string>
+    <string name="dock_trans_clear">Clear</string>
+    <string name="dock_trans_ultra">Ultra</string>
     <string name="dock_trans_fmt">%1$d%% (%2$s)</string>
 
     <!-- Dock Margin Labels -->
-    <string name="dock_margin_flush">Flush Bottom</string>
-    <string name="dock_margin_low">Low Margin</string>
-    <string name="dock_margin_standard">Standard TV</string>
+    <string name="dock_margin_flush">Flush</string>
+    <string name="dock_margin_low">Low</string>
+    <string name="dock_margin_standard">Standard</string>
     <string name="dock_margin_elevated">Elevated</string>
-    <string name="dock_margin_high">High Lift</string>
+    <string name="dock_margin_high">High</string>
     <string name="dock_margin_fmt">%1$d dp (%2$s)</string>
 
     <!-- Dock Dim Labels -->
