@@ -18,7 +18,7 @@ CAPTURES_DIR="${SCRIPT_DIR}/captures"
 # services and will refuse to rebind until the package is uninstalled.
 cmd_service_bound() {
     adb -s "$DEVICE" shell dumpsys accessibility 2>/dev/null |
-        grep -q "Bound services:{Service\[label=Liquid Switcher Service"
+        grep -q "Service\[label=Liquid Switcher Service"
 }
 
 cmd_wait_for_service() {
@@ -33,13 +33,33 @@ cmd_wait_for_service() {
     return 1
 }
 
+# Append $SERVICE to enabled_accessibility_services without dropping other services
+# (such as com.gathin.tvhome/com.gathin.tvhome.InputKeyService).
+enable_accessibility_preserving_others() {
+    local existing="${1:-}"
+    local merged
+    if [[ -z "$existing" ]]; then
+        existing="$(adb -s "$DEVICE" shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')"
+    fi
+    if [[ -z "$existing" || "$existing" == "null" ]]; then
+        merged="$SERVICE"
+    elif echo ":$existing:" | grep -qE ":(com\.baris\.tvappswitcher/(\.|com\.baris\.tvappswitcher\.)KeyInterceptorService):"; then
+        merged="$existing"
+    else
+        merged="${existing}:${SERVICE}"
+    fi
+    adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
+    adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$merged"
+}
+
 # Re-enable the accessibility service, clearing a stale "crashed" cache if needed.
 cmd_reload_accessibility() {
     ensure_device
     echo "🛡️  Re-enabling accessibility service..."
 
-    adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
-    adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$SERVICE"
+    local prev_services
+    prev_services="$(adb -s "$DEVICE" shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')"
+    enable_accessibility_preserving_others "$prev_services"
 
     if cmd_wait_for_service; then
         echo "✅ Accessibility service is bound."
@@ -54,8 +74,7 @@ cmd_reload_accessibility() {
     adb -s "$DEVICE" shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
     adb -s "$DEVICE" shell settings put secure accessibility_enabled 0
     sleep 1
-    adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$SERVICE"
-    adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
+    enable_accessibility_preserving_others "$prev_services"
 
     if cmd_wait_for_service 20; then
         echo "✅ Accessibility service is bound."
@@ -76,8 +95,7 @@ cmd_reload_accessibility() {
     adb -s "$DEVICE" shell settings delete secure enabled_accessibility_services >/dev/null 2>&1 || true
     adb -s "$DEVICE" uninstall "$PACKAGE" >/dev/null || true
     adb -s "$DEVICE" install -r "$APK" >/dev/null
-    adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
-    adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$SERVICE"
+    enable_accessibility_preserving_others "$prev_services"
 
     if cmd_wait_for_service 20; then
         echo "✅ Accessibility service is bound (settings were reset)."
@@ -112,8 +130,7 @@ cmd_deploy() {
     echo "🛡️ Ensuring accessibility service is enabled..."
     # accessibility_enabled MUST be set before enabled_accessibility_services;
     # the reverse order silently no-ops and leaves the service unbound.
-    adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
-    adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$SERVICE"
+    enable_accessibility_preserving_others
 
     if cmd_wait_for_service; then
         echo "✅ Successfully deployed to TV!"

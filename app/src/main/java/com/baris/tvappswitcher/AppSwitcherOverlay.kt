@@ -1,11 +1,14 @@
 package com.baris.tvappswitcher
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -61,10 +64,24 @@ class AppSwitcherOverlay(
     }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var attachedWindowManager: WindowManager? = null
+    private var isAddedToWindowManager = false
     private var overlayView: View? = null
+
+    @Volatile
     private var isVisible = false
+
+    @Volatile
     private var isDismissing = false
+
+    @Volatile
     private var isPreviewMode = false
+
+    @Volatile
+    private var dismissStartedAtMs = 0L
+    private var dismissGeneration = 0L
+    private var dismissTimeoutRunnable: Runnable? = null
+
     private var currentApps: List<AppInfo> = emptyList()
     private var selectedIndex = 0
     private var onAppChosen: ((AppInfo) -> Unit)? = null
@@ -88,13 +105,30 @@ class AppSwitcherOverlay(
     private val iconSprings = mutableListOf<IconSprings>()
     private var isFirstTooltipPlacement = true
 
-    fun isShowing(): Boolean = isVisible && !isDismissing
+    private fun checkStuckDismiss(): Boolean {
+        if (isDismissing &&
+            dismissStartedAtMs > 0L &&
+            SystemClock.uptimeMillis() - dismissStartedAtMs > DISMISS_STUCK_GUARD_MS
+        ) {
+            mainHandler.post { cancelPendingDismiss() }
+            return true
+        }
+        return false
+    }
 
-    fun isVisible(): Boolean = isVisible
+    fun isShowing(): Boolean = isVisible() && !isDismissing()
 
-    fun isDismissing(): Boolean = isDismissing
+    fun isVisible(): Boolean {
+        if (checkStuckDismiss()) return false
+        return isVisible
+    }
 
-    fun isInPreviewMode(): Boolean = isVisible && !isDismissing && isPreviewMode
+    fun isDismissing(): Boolean {
+        if (checkStuckDismiss()) return false
+        return isDismissing
+    }
+
+    fun isInPreviewMode(): Boolean = isShowing() && isPreviewMode
 
     fun show(
         apps: List<AppInfo>,
@@ -115,7 +149,7 @@ class AppSwitcherOverlay(
             mainHandler.removeCallbacks(previewDismissRunnable)
             isPreviewMode = false
             cancelPendingDismiss()
-            if (!isVisible || overlayView?.isAttachedToWindow != true) {
+            if (!isVisible || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 createAndAddView()
             } else {
                 overlayView?.let { applyOverlayMetrics(it) }
@@ -140,7 +174,7 @@ class AppSwitcherOverlay(
             isPreviewMode = true
             currentApps = apps
 
-            if (!isVisible || isDismissing || overlayView?.isAttachedToWindow != true) {
+            if (!isVisible || isDismissing || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 selectedIndex = (apps.size / 2).coerceIn(0, apps.size - 1)
                 cancelPendingDismiss()
                 createAndAddView()
@@ -163,18 +197,33 @@ class AppSwitcherOverlay(
         }
     }
 
+    private fun removeOverlayFromWindowManager(view: View) {
+        val shouldRemove = isAddedToWindowManager || view.isAttachedToWindow
+        isAddedToWindowManager = false
+        val targetWm = attachedWindowManager ?: windowManager
+        attachedWindowManager = null
+        if (!shouldRemove) return
+        try {
+            targetWm.removeViewImmediate(view)
+        } catch (e: Exception) {
+            Log.w("AppSwitcherOverlay", "Error detaching overlay view: ${e.message}")
+        }
+    }
+
     private fun cancelPendingDismiss() {
         if (!isDismissing) return
-        overlayView?.animate()?.cancel()
-        try {
-            if (overlayView?.isAttachedToWindow == true) {
-                windowManager.removeView(overlayView)
-            }
-        } catch (e: Exception) {
-            Log.w("AppSwitcherOverlay", "Error detaching view during show interrupt: ${e.message}")
+        dismissGeneration++
+        dismissTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        dismissTimeoutRunnable = null
+        overlayView?.let { view ->
+            view.animate().setListener(null)
+            view.animate().cancel()
+            removeOverlayFromWindowManager(view)
         }
         isVisible = false
         isDismissing = false
+        isPreviewMode = false
+        dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
         iconSprings.forEach { it.cancel() }
     }
@@ -183,7 +232,8 @@ class AppSwitcherOverlay(
         mainHandler.post {
             mainHandler.removeCallbacks(previewDismissRunnable)
             isPreviewMode = false
-            if (!isVisible || overlayView?.isAttachedToWindow != true) {
+            cancelPendingDismiss()
+            if (!isVisible || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 createAndAddView()
             }
             val emptyState = overlayView?.findViewById<LinearLayout>(R.id.llEmptyState)
@@ -195,6 +245,7 @@ class AppSwitcherOverlay(
             tooltipContainer?.visibility = View.GONE
             isVisible = true
             isDismissing = false
+            dismissStartedAtMs = 0L
         }
     }
 
@@ -240,19 +291,19 @@ class AppSwitcherOverlay(
     }
 
     fun destroy() {
+        dismissGeneration++
+        dismissTimeoutRunnable = null
         mainHandler.removeCallbacksAndMessages(null)
-        overlayView?.animate()?.cancel()
+        overlayView?.let { view ->
+            view.animate().setListener(null)
+            view.animate().cancel()
+            removeOverlayFromWindowManager(view)
+        }
         vDockCountdown?.animate()?.cancel()
         llDockTooltipContainer?.animate()?.cancel()
         iconSprings.forEach { it.cancel() }
         iconSprings.clear()
         itemViews.clear()
-        try {
-            if (overlayView?.isAttachedToWindow == true) {
-                windowManager.removeView(overlayView)
-            }
-        } catch (_: Exception) {
-        }
         overlayView = null
         llApps = null
         hsvOverlay = null
@@ -262,6 +313,7 @@ class AppSwitcherOverlay(
         isVisible = false
         isDismissing = false
         isPreviewMode = false
+        dismissStartedAtMs = 0L
     }
 
     private fun dismissInternal(onComplete: (() -> Unit)? = null) {
@@ -272,13 +324,44 @@ class AppSwitcherOverlay(
         llDockTooltipContainer?.animate()?.cancel()
         iconSprings.forEach { it.cancel() }
         val view = overlayView
-        if (!isVisible || view == null || isDismissing) {
+        if (!isVisible || view == null) {
+            isVisible = false
+            isDismissing = false
             isPreviewMode = false
+            dismissStartedAtMs = 0L
             onComplete?.invoke()
             return
         }
+        if (isDismissing) {
+            if (dismissStartedAtMs > 0L && SystemClock.uptimeMillis() - dismissStartedAtMs >= DISMISS_TIMEOUT_MS) {
+                cancelPendingDismiss()
+                onComplete?.invoke()
+            }
+            return
+        }
+
         isDismissing = true
+        dismissStartedAtMs = SystemClock.uptimeMillis()
+        val gen = ++dismissGeneration
+        dismissTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        dismissTimeoutRunnable = null
+
+        view.animate().setListener(null)
+        view.animate().cancel()
+
+        if (!view.isAttachedToWindow && !isAddedToWindowManager) {
+            finishDismiss(gen, view, onComplete)
+            return
+        }
+        if (!view.isAttachedToWindow) {
+            finishDismiss(gen, view, onComplete)
+            return
+        }
+
         val density = context.resources.displayMetrics.density
+        val fallback = Runnable { finishDismiss(gen, view, onComplete) }
+        dismissTimeoutRunnable = fallback
+        mainHandler.postDelayed(fallback, DISMISS_TIMEOUT_MS)
 
         view
             .animate()
@@ -286,23 +369,41 @@ class AppSwitcherOverlay(
             .alpha(0f)
             .scaleX(0.96f)
             .scaleY(0.96f)
-            .setDuration(120)
+            .setDuration(DISMISS_DURATION_MS)
             .setInterpolator(AccelerateInterpolator())
-            .withEndAction {
-                view.visibility = View.GONE
-                try {
-                    if (view.isAttachedToWindow) {
-                        windowManager.removeView(view)
+            .setListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        view.animate().setListener(null)
+                        finishDismiss(gen, view, onComplete)
                     }
-                } catch (e: Exception) {
-                    Log.w("AppSwitcherOverlay", "Error detaching overlay view: ${e.message}")
-                }
-                isVisible = false
-                isDismissing = false
-                isPreviewMode = false
-                isFirstTooltipPlacement = true
-                onComplete?.invoke()
-            }.start()
+
+                    override fun onAnimationCancel(animation: Animator) {
+                        view.animate().setListener(null)
+                        finishDismiss(gen, view, onComplete)
+                    }
+                },
+            ).start()
+    }
+
+    private fun finishDismiss(
+        gen: Long,
+        view: View,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        if (gen != dismissGeneration) return
+        dismissGeneration++
+        dismissTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        dismissTimeoutRunnable = null
+        view.animate().setListener(null)
+        view.visibility = View.GONE
+        removeOverlayFromWindowManager(view)
+        isVisible = false
+        isDismissing = false
+        isPreviewMode = false
+        dismissStartedAtMs = 0L
+        isFirstTooltipPlacement = true
+        onComplete?.invoke()
     }
 
     private fun shouldShowCountdownBar(): Boolean = ConfigManager.isCountdownBarEnabled(context) &&
@@ -428,6 +529,23 @@ class AppSwitcherOverlay(
                         syncTooltipPosition(animate = false)
                     }
                 }
+
+                it.addOnAttachStateChangeListener(
+                    object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(attachedView: View) {}
+
+                        override fun onViewDetachedFromWindow(detachedView: View) {
+                            if (isVisible && !isDismissing) {
+                                isVisible = false
+                                isPreviewMode = false
+                                isAddedToWindowManager = false
+                                attachedWindowManager = null
+                                mainHandler.removeCallbacks(autoDismissRunnable)
+                                mainHandler.removeCallbacks(previewDismissRunnable)
+                            }
+                        }
+                    },
+                )
             }
 
         applyOverlayMetrics(view)
@@ -444,15 +562,19 @@ class AppSwitcherOverlay(
         try {
             val targetWindowManager = getTargetWindowManager(primaryDisplay)
 
-            if (view.isAttachedToWindow) {
+            if (isAddedToWindowManager || view.isAttachedToWindow) {
                 targetWindowManager.updateViewLayout(view, params)
             } else {
                 targetWindowManager.addView(view, params)
             }
+            attachedWindowManager = targetWindowManager
+            isAddedToWindowManager = true
             isVisible = true
             isDismissing = false
+            dismissStartedAtMs = 0L
             isFirstTooltipPlacement = true
 
+            view.animate().setListener(null)
             view
                 .animate()
                 .translationY(0f)
@@ -466,8 +588,11 @@ class AppSwitcherOverlay(
             Log.d("AppSwitcherOverlay", "Dock overlay view added successfully with entrance animation")
         } catch (e: Exception) {
             Log.e("AppSwitcherOverlay", "Failed to add dock overlay view", e)
+            isAddedToWindowManager = false
+            attachedWindowManager = null
             isVisible = false
             isDismissing = false
+            dismissStartedAtMs = 0L
         }
     }
 
@@ -755,5 +880,8 @@ class AppSwitcherOverlay(
 
     private companion object {
         const val PREVIEW_AUTO_DISMISS_MS = 2500L
+        const val DISMISS_DURATION_MS = 120L
+        const val DISMISS_TIMEOUT_MS = 280L
+        const val DISMISS_STUCK_GUARD_MS = 450L
     }
 }

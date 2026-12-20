@@ -95,6 +95,16 @@ class KeyInterceptorService : AccessibilityService() {
         )
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) {
+            instance = null
+        }
+        if (this::overlay.isInitialized) {
+            overlay.destroy()
+        }
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         if (instance === this) {
