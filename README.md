@@ -1,8 +1,8 @@
 # Liquid Switcher
 
 <p align="center">
-  <a href="https://github.com/underd0se/LiquidSwitcher/releases/latest">
-    <img src="https://img.shields.io/github/v/release/underd0se/LiquidSwitcher?color=%2300D4FF&label=Release&logo=android" alt="Latest Release" />
+  <a href="https://github.com/underdos3/LiquidSwitcher/releases/latest">
+    <img src="https://img.shields.io/github/v/release/underdos3/LiquidSwitcher?color=%2300D4FF&label=Release&logo=android" alt="Latest Release" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Google%20TV-blue" alt="Platform" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-green" alt="Min SDK" />
@@ -34,9 +34,9 @@ A fluid, translucent obsidian-glass app switcher dock for **Android TV** and **G
 
 ## 📦 Download & Sideload
 
-Download the latest prebuilt APK from [**Releases**](https://github.com/underd0se/LiquidSwitcher/releases/latest):
+Download the latest prebuilt APK from [**Releases**](https://github.com/underdos3/LiquidSwitcher/releases/latest):
 
-👉 **[Download LiquidSwitcher-v2.0.apk](https://github.com/underd0se/LiquidSwitcher/releases/download/v2.0/LiquidSwitcher-v2.0.apk)**
+👉 **[Download LiquidSwitcher-v2.0.apk](https://github.com/underdos3/LiquidSwitcher/releases/download/v2.0/LiquidSwitcher-v2.0.apk)**
 
 ### Installation Methods
 
@@ -89,7 +89,7 @@ Liquid Switcher includes a comprehensive, D-Pad optimized TV settings interface:
 
 ## 🛠️ Developer Guide & CLI
 
-For developers building from source, running tests, or inspecting logcat, see the [**Developer Guide**](docs/DEVELOPER_GUIDE.md) or the [**GitHub Wiki**](https://github.com/underd0se/LiquidSwitcher/wiki/Developer-Guide):
+For developers building from source, running tests, or inspecting logcat, see the [**Developer Guide**](docs/DEVELOPER_GUIDE.md) or the [**GitHub Wiki**](https://github.com/underdos3/LiquidSwitcher/wiki/Developer-Guide):
 
 ```bash
 # Unified developer CLI
