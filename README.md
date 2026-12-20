@@ -34,7 +34,7 @@ A fluid, translucent obsidian-glass app switcher dock for **Android TV** and **G
 
 ## 📦 Download & Sideload
 
-Download the latest prebuilt APK from [**Releases**](https://github.com/underdos3/LiquidSwitcher/releases/latest):
+Download the latest prebuilt APK from [**Releases**](https://github.com/underdos3/LiquidSwitcher/releases/latest) ([**v2.0 Release Notes**](https://github.com/underdos3/LiquidSwitcher/releases/tag/v2.0)):
 
 👉 **[Download LiquidSwitcher-v2.0.apk](https://github.com/underdos3/LiquidSwitcher/releases/download/v2.0/LiquidSwitcher-v2.0.apk)**
 
@@ -42,7 +42,7 @@ Download the latest prebuilt APK from [**Releases**](https://github.com/underdos
 
 #### Option A: Downloader App (Recommended)
 1. Install **Downloader by AFTVnews** from the Google Play Store on your TV.
-2. Open Downloader and enter the direct APK URL or shortlink.
+2. Open Downloader and enter the direct APK URL: `https://github.com/underdos3/LiquidSwitcher/releases/download/v2.0/LiquidSwitcher-v2.0.apk`
 3. Select **Install**.
 
 #### Option B: Send Files to TV
