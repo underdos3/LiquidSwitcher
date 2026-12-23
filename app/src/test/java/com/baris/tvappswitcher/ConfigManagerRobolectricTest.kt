@@ -138,4 +138,140 @@ class ConfigManagerRobolectricTest {
         assertFalse(ConfigManager.isShowAppNameEnabled(context))
         assertTrue(ConfigManager.isSingleKeyMode(context))
     }
+
+    @Test
+    fun testCustomMappingsCacheHitsAndWriteThrough() {
+        ConfigManager.clearCacheForTesting()
+        ConfigManager
+            .getPrefs(context)
+            .edit()
+            .putString(
+                "custom_mappings",
+                """{"${KeyEvent.KEYCODE_PROG_RED}":"com.netflix.ninja"}""",
+            ).commit()
+
+        val firstRead = ConfigManager.getCustomMappings(context)
+        assertEquals(mapOf(KeyEvent.KEYCODE_PROG_RED to "com.netflix.ninja"), firstRead)
+        assertEquals(1, ConfigManager.customMappingsDecodeCount)
+
+        // Repeated reads should hit the in-memory cache without re-decoding JSON
+        repeat(50) {
+            assertEquals(firstRead, ConfigManager.getCustomMappings(context))
+        }
+        assertEquals(1, ConfigManager.customMappingsDecodeCount)
+
+        // Write-through updates should update both cache and SharedPreferences without re-decoding
+        ConfigManager.saveCustomMapping(context, KeyEvent.KEYCODE_PROG_BLUE, "com.google.android.youtube.tv")
+        val afterSave = ConfigManager.getCustomMappings(context)
+        assertEquals(2, afterSave.size)
+        assertEquals("com.google.android.youtube.tv", afterSave[KeyEvent.KEYCODE_PROG_BLUE])
+        assertEquals(1, ConfigManager.customMappingsDecodeCount)
+
+        ConfigManager.removeCustomMappings(context, listOf(KeyEvent.KEYCODE_PROG_RED))
+        val afterRemove = ConfigManager.getCustomMappings(context)
+        assertEquals(mapOf(KeyEvent.KEYCODE_PROG_BLUE to "com.google.android.youtube.tv"), afterRemove)
+        assertEquals(1, ConfigManager.customMappingsDecodeCount)
+
+        // Clearing cache and re-reading should restore the persisted state from SharedPreferences
+        ConfigManager.clearCacheForTesting()
+        val reloaded = ConfigManager.getCustomMappings(context)
+        assertEquals(mapOf(KeyEvent.KEYCODE_PROG_BLUE to "com.google.android.youtube.tv"), reloaded)
+        assertEquals(1, ConfigManager.customMappingsDecodeCount)
+
+        // Clearing SharedPreferences directly should invalidate cached state
+        ConfigManager.getPrefs(context).edit().clear().commit()
+        assertTrue(ConfigManager.getCustomMappings(context).isEmpty())
+    }
+
+    @Test
+    fun testCustomAppOrderCacheHitsAndInvalidation() {
+        ConfigManager.clearCacheForTesting()
+        val initialOrder = listOf("com.netflix.ninja", "com.spotify.tv.android")
+        ConfigManager.setCustomAppOrder(context, initialOrder)
+
+        assertEquals(initialOrder, ConfigManager.getCustomAppOrder(context))
+        assertEquals(0, ConfigManager.customAppOrderDecodeCount)
+
+        // Cold read from SharedPreferences decodes once, subsequent reads hit cache
+        ConfigManager.clearCacheForTesting()
+        assertEquals(initialOrder, ConfigManager.getCustomAppOrder(context))
+        assertEquals(1, ConfigManager.customAppOrderDecodeCount)
+        repeat(25) {
+            assertEquals(initialOrder, ConfigManager.getCustomAppOrder(context))
+        }
+        assertEquals(1, ConfigManager.customAppOrderDecodeCount)
+
+        // Direct SharedPreferences clear invalidates cache
+        ConfigManager.getPrefs(context).edit().clear().commit()
+        assertTrue(ConfigManager.getCustomAppOrder(context).isEmpty())
+    }
+
+    @Test
+    fun testRecordAppUsedImmediateVisibilityAndAsyncFlush() {
+        ConfigManager.clearCacheForTesting()
+        ConfigManager.recencyFlushDelayMs = 60_000L
+
+        ConfigManager.recordAppUsed(context, "com.netflix.ninja")
+        ConfigManager.recordAppUsed(context, "com.google.android.youtube.tv")
+        ConfigManager.recordAppUsed(context, "com.spotify.tv.android")
+
+        // Readers see fresh timestamps immediately from the in-memory cache
+        val immediate = ConfigManager.getAppRecency(context)
+        assertEquals(3, immediate.size)
+        assertTrue(immediate["com.netflix.ninja"]!! > 0L)
+        assertTrue(immediate["com.google.android.youtube.tv"]!! > 0L)
+        assertTrue(immediate["com.spotify.tv.android"]!! > 0L)
+        assertEquals(0, ConfigManager.appRecencyDecodeCount)
+
+        // Flush coalesced background write and verify persistence after cache reset
+        ConfigManager.flushRecencyWritesForTesting()
+        val persistedRaw = ConfigManager.getPrefs(context).getString("app_recency_timestamps", null)
+        assertTrue(!persistedRaw.isNullOrBlank())
+
+        ConfigManager.clearCacheForTesting()
+        val reloaded = ConfigManager.getAppRecency(context)
+        assertEquals(immediate, reloaded)
+        assertEquals(1, ConfigManager.appRecencyDecodeCount)
+    }
+
+    @Test
+    fun testConcurrentConfigReadsAndWrites() {
+        ConfigManager.clearCacheForTesting()
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val writerThread =
+            Thread {
+                try {
+                    for (i in 1..100) {
+                        ConfigManager.saveCustomMapping(context, 200 + (i % 5), "com.example.app$i")
+                        ConfigManager.setCustomAppOrder(context, listOf("com.example.app$i", "com.example.other"))
+                        ConfigManager.recordAppUsed(context, "com.example.app$i")
+                        if (i % 10 == 0) {
+                            ConfigManager.removeCustomMappings(context, listOf(200))
+                        }
+                    }
+                } catch (t: Throwable) {
+                    errors.add(t)
+                }
+            }
+        val readerThread =
+            Thread {
+                try {
+                    for (i in 1..200) {
+                        ConfigManager.getCustomMappings(context).entries.forEach { _ -> }
+                        ConfigManager.getCustomAppOrder(context).forEach { _ -> }
+                        ConfigManager.getAppRecency(context).entries.forEach { _ -> }
+                    }
+                } catch (t: Throwable) {
+                    errors.add(t)
+                }
+            }
+
+        writerThread.start()
+        readerThread.start()
+        writerThread.join(5_000L)
+        readerThread.join(5_000L)
+        ConfigManager.flushRecencyWritesForTesting()
+
+        assertTrue("Unexpected concurrency errors: $errors", errors.isEmpty())
+    }
 }

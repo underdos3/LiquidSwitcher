@@ -93,10 +93,13 @@ class ReorderAppsDialog(
     private fun getAllInstalledApps(): List<AppInfo> {
         val all = AppRepository.getAllApps(context)
         val customOrder = ConfigManager.getCustomAppOrder(context)
+        val orderIndex = HashMap<String, Int>(customOrder.size)
+        for (i in customOrder.indices) {
+            orderIndex.putIfAbsent(customOrder[i], i)
+        }
         return all.sortedWith(
             compareBy<AppInfo> {
-                val idx = customOrder.indexOf(it.packageName)
-                if (idx >= 0) idx else Int.MAX_VALUE
+                orderIndex[it.packageName] ?: Int.MAX_VALUE
             }.thenBy { it.name.lowercase() },
         )
     }
