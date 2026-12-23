@@ -3,10 +3,16 @@ package com.baris.tvappswitcher
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.KeyEvent
+import androidx.annotation.VisibleForTesting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 @Serializable
 data class OemExclusions(
@@ -38,7 +44,132 @@ object ConfigManager {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val cacheLock = Any()
+    private var cachedPrefs: SharedPreferences? = null
+    private var cacheGeneration: Long = 0L
+
+    private var cachedCustomAppOrder: List<String>? = null
+    private var cachedCustomAppOrderRaw: String? = null
+
+    private var cachedAppRecency: Map<String, Long>? = null
+    private var cachedAppRecencyRaw: String? = null
+    private var hasPendingRecencyWrite: Boolean = false
+    private var pendingRecencyFuture: ScheduledFuture<*>? = null
+
+    private var cachedCustomMappings: Map<Int, String>? = null
+    private var cachedCustomMappingsRaw: String? = null
+
+    private const val DEFAULT_RECENCY_FLUSH_DELAY_MS = 250L
+
+    @VisibleForTesting
+    internal var recencyFlushDelayMs: Long = DEFAULT_RECENCY_FLUSH_DELAY_MS
+
+    @VisibleForTesting
+    internal var customMappingsDecodeCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var appRecencyDecodeCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var customAppOrderDecodeCount: Int = 0
+        private set
+
+    private val recencyWriteExecutor: ScheduledExecutorService =
+        Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "ConfigManager-RecencyWriter").apply {
+                isDaemon = true
+            }
+        }
+
+    // Keep a strong reference because SharedPreferences holds listeners weakly.
+    private val prefsChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
+            synchronized(cacheLock) {
+                if (sharedPreferences !== cachedPrefs) return@synchronized
+                when (key) {
+                    null -> invalidateAllCachesLocked()
+                    KEY_CUSTOM_MAPPINGS -> {
+                        val raw = sharedPreferences.getString(KEY_CUSTOM_MAPPINGS, null)
+                        if (raw != cachedCustomMappingsRaw) {
+                            cachedCustomMappings = null
+                            cachedCustomMappingsRaw = null
+                        }
+                    }
+                    KEY_CUSTOM_APP_ORDER -> {
+                        val raw = sharedPreferences.getString(KEY_CUSTOM_APP_ORDER, null)
+                        if (raw != cachedCustomAppOrderRaw) {
+                            cachedCustomAppOrder = null
+                            cachedCustomAppOrderRaw = null
+                        }
+                    }
+                    KEY_APP_RECENCY -> {
+                        val raw = sharedPreferences.getString(KEY_APP_RECENCY, null)
+                        if (raw == null || (!hasPendingRecencyWrite && raw != cachedAppRecencyRaw)) {
+                            pendingRecencyFuture?.cancel(false)
+                            pendingRecencyFuture = null
+                            hasPendingRecencyWrite = false
+                            cachedAppRecency = null
+                            cachedAppRecencyRaw = null
+                            cacheGeneration++
+                        }
+                    }
+                }
+            }
+        }
+
     private var cachedOemExclusions: OemExclusions? = null
+
+    private fun ensureCacheBoundLocked(prefs: SharedPreferences) {
+        if (cachedPrefs !== prefs) {
+            cachedPrefs?.unregisterOnSharedPreferenceChangeListener(prefsChangeListener)
+            invalidateAllCachesLocked()
+            cachedPrefs = prefs
+            prefs.registerOnSharedPreferenceChangeListener(prefsChangeListener)
+        }
+    }
+
+    private fun invalidateAllCachesLocked() {
+        pendingRecencyFuture?.cancel(false)
+        pendingRecencyFuture = null
+        hasPendingRecencyWrite = false
+        cachedCustomAppOrder = null
+        cachedCustomAppOrderRaw = null
+        cachedAppRecency = null
+        cachedAppRecencyRaw = null
+        cachedCustomMappings = null
+        cachedCustomMappingsRaw = null
+        cacheGeneration++
+    }
+
+    @VisibleForTesting
+    internal fun clearCacheForTesting() {
+        synchronized(cacheLock) {
+            cachedPrefs?.unregisterOnSharedPreferenceChangeListener(prefsChangeListener)
+            cachedPrefs = null
+            invalidateAllCachesLocked()
+            customMappingsDecodeCount = 0
+            appRecencyDecodeCount = 0
+            customAppOrderDecodeCount = 0
+            recencyFlushDelayMs = DEFAULT_RECENCY_FLUSH_DELAY_MS
+        }
+    }
+
+    @VisibleForTesting
+    internal fun flushRecencyWritesForTesting(timeoutMs: Long = 5_000L) {
+        val target: Pair<SharedPreferences, Long> =
+            synchronized(cacheLock) {
+                val prefs = cachedPrefs ?: return
+                if (!hasPendingRecencyWrite) return
+                pendingRecencyFuture?.cancel(false)
+                pendingRecencyFuture = null
+                prefs to cacheGeneration
+            }
+        recencyWriteExecutor
+            .submit { persistRecencySnapshot(target.first, target.second) }
+            .get(timeoutMs, TimeUnit.MILLISECONDS)
+    }
 
     enum class SortMode(
         val key: String,
@@ -113,37 +244,136 @@ object ConfigManager {
     }
 
     fun getCustomAppOrder(context: Context): List<String> {
-        val jsonString = getPrefs(context).getString(KEY_CUSTOM_APP_ORDER, null) ?: return emptyList()
-        return try {
-            json.decodeFromString<List<String>>(jsonString)
-        } catch (e: Exception) {
-            emptyList()
+        val prefs = getPrefs(context)
+        return synchronized(cacheLock) {
+            getCustomAppOrderLocked(prefs)
         }
+    }
+
+    private fun getCustomAppOrderLocked(prefs: SharedPreferences): List<String> {
+        ensureCacheBoundLocked(prefs)
+        val jsonString = prefs.getString(KEY_CUSTOM_APP_ORDER, null)
+        val cached = cachedCustomAppOrder
+        if (cached != null && jsonString == cachedCustomAppOrderRaw) {
+            return cached
+        }
+        val decoded =
+            if (jsonString == null) {
+                emptyList()
+            } else {
+                customAppOrderDecodeCount++
+                try {
+                    Collections.unmodifiableList(json.decodeFromString<List<String>>(jsonString).toList())
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+        cachedCustomAppOrder = decoded
+        cachedCustomAppOrderRaw = jsonString
+        return decoded
     }
 
     fun setCustomAppOrder(
         context: Context,
         order: List<String>,
     ) {
-        getPrefs(context).edit().putString(KEY_CUSTOM_APP_ORDER, json.encodeToString(order)).apply()
+        val prefs = getPrefs(context)
+        val snapshot = Collections.unmodifiableList(order.toList())
+        val encoded = json.encodeToString(snapshot)
+        synchronized(cacheLock) {
+            ensureCacheBoundLocked(prefs)
+            cachedCustomAppOrder = snapshot
+            cachedCustomAppOrderRaw = encoded
+            prefs.edit().putString(KEY_CUSTOM_APP_ORDER, encoded).apply()
+        }
     }
 
     fun getAppRecency(context: Context): Map<String, Long> {
-        val jsonString = getPrefs(context).getString(KEY_APP_RECENCY, null) ?: return emptyMap()
-        return try {
-            json.decodeFromString<Map<String, Long>>(jsonString)
-        } catch (e: Exception) {
-            emptyMap()
+        val prefs = getPrefs(context)
+        return synchronized(cacheLock) {
+            getAppRecencyLocked(prefs)
         }
+    }
+
+    private fun getAppRecencyLocked(prefs: SharedPreferences): Map<String, Long> {
+        ensureCacheBoundLocked(prefs)
+        val cached = cachedAppRecency
+        if (hasPendingRecencyWrite && cached != null) {
+            return cached
+        }
+        val jsonString = prefs.getString(KEY_APP_RECENCY, null)
+        if (cached != null && jsonString == cachedAppRecencyRaw) {
+            return cached
+        }
+        val decoded =
+            if (jsonString == null) {
+                emptyMap()
+            } else {
+                appRecencyDecodeCount++
+                try {
+                    Collections.unmodifiableMap(HashMap(json.decodeFromString<Map<String, Long>>(jsonString)))
+                } catch (e: Exception) {
+                    emptyMap()
+                }
+            }
+        cachedAppRecency = decoded
+        cachedAppRecencyRaw = jsonString
+        return decoded
     }
 
     fun recordAppUsed(
         context: Context,
         packageName: String,
     ) {
-        val map = getAppRecency(context).toMutableMap()
-        map[packageName] = System.currentTimeMillis()
-        getPrefs(context).edit().putString(KEY_APP_RECENCY, json.encodeToString(map)).apply()
+        val prefs = getPrefs(context)
+        val now = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            val current = getAppRecencyLocked(prefs)
+            val updated = HashMap<String, Long>(current.size + 1)
+            updated.putAll(current)
+            updated[packageName] = now
+            cachedAppRecency = Collections.unmodifiableMap(updated)
+            hasPendingRecencyWrite = true
+            scheduleRecencyPersistLocked(prefs, cacheGeneration)
+        }
+    }
+
+    private fun scheduleRecencyPersistLocked(
+        prefs: SharedPreferences,
+        expectedGeneration: Long,
+    ) {
+        pendingRecencyFuture?.cancel(false)
+        pendingRecencyFuture =
+            recencyWriteExecutor.schedule(
+                { persistRecencySnapshot(prefs, expectedGeneration) },
+                recencyFlushDelayMs,
+                TimeUnit.MILLISECONDS,
+            )
+    }
+
+    private fun persistRecencySnapshot(
+        prefs: SharedPreferences,
+        expectedGeneration: Long,
+    ) {
+        val snapshot =
+            synchronized(cacheLock) {
+                if (cacheGeneration != expectedGeneration || !hasPendingRecencyWrite) {
+                    return
+                }
+                cachedAppRecency ?: return
+            }
+        val encoded = json.encodeToString(snapshot)
+        synchronized(cacheLock) {
+            if (cacheGeneration != expectedGeneration) {
+                return
+            }
+            prefs.edit().putString(KEY_APP_RECENCY, encoded).apply()
+            cachedAppRecencyRaw = encoded
+            if (cachedAppRecency === snapshot) {
+                hasPendingRecencyWrite = false
+                pendingRecencyFuture = null
+            }
+        }
     }
 
     fun sortApps(
@@ -162,22 +392,46 @@ object ConfigManager {
         }
         SortMode.CUSTOM -> {
             val customOrder = getCustomAppOrder(context)
+            val orderIndex = HashMap<String, Int>(customOrder.size)
+            for (i in customOrder.indices) {
+                orderIndex.putIfAbsent(customOrder[i], i)
+            }
             apps.sortedWith(
                 compareBy<AppInfo> {
-                    val idx = customOrder.indexOf(it.packageName)
-                    if (idx >= 0) idx else Int.MAX_VALUE
+                    orderIndex[it.packageName] ?: Int.MAX_VALUE
                 }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
             )
         }
     }
 
     fun getCustomMappings(context: Context): Map<Int, String> {
-        val jsonString = getPrefs(context).getString(KEY_CUSTOM_MAPPINGS, null) ?: return emptyMap()
-        return try {
-            json.decodeFromString<Map<Int, String>>(jsonString)
-        } catch (e: Exception) {
-            emptyMap()
+        val prefs = getPrefs(context)
+        return synchronized(cacheLock) {
+            getCustomMappingsLocked(prefs)
         }
+    }
+
+    private fun getCustomMappingsLocked(prefs: SharedPreferences): Map<Int, String> {
+        ensureCacheBoundLocked(prefs)
+        val jsonString = prefs.getString(KEY_CUSTOM_MAPPINGS, null)
+        val cached = cachedCustomMappings
+        if (cached != null && jsonString == cachedCustomMappingsRaw) {
+            return cached
+        }
+        val decoded =
+            if (jsonString == null) {
+                emptyMap()
+            } else {
+                customMappingsDecodeCount++
+                try {
+                    Collections.unmodifiableMap(HashMap(json.decodeFromString<Map<Int, String>>(jsonString)))
+                } catch (e: Exception) {
+                    emptyMap()
+                }
+            }
+        cachedCustomMappings = decoded
+        cachedCustomMappingsRaw = jsonString
+        return decoded
     }
 
     fun saveCustomMapping(
@@ -185,9 +439,18 @@ object ConfigManager {
         keyCode: Int,
         packageName: String,
     ) {
-        val mappings = getCustomMappings(context).toMutableMap()
-        mappings[keyCode] = packageName
-        getPrefs(context).edit().putString(KEY_CUSTOM_MAPPINGS, json.encodeToString(mappings)).apply()
+        val prefs = getPrefs(context)
+        synchronized(cacheLock) {
+            val current = getCustomMappingsLocked(prefs)
+            val updated = HashMap<Int, String>(current.size + 1)
+            updated.putAll(current)
+            updated[keyCode] = packageName
+            val snapshot = Collections.unmodifiableMap(updated)
+            val encoded = json.encodeToString(updated)
+            cachedCustomMappings = snapshot
+            cachedCustomMappingsRaw = encoded
+            prefs.edit().putString(KEY_CUSTOM_MAPPINGS, encoded).apply()
+        }
     }
 
     fun removeCustomMapping(
@@ -202,15 +465,23 @@ object ConfigManager {
         keyCodes: Collection<Int>,
     ) {
         if (keyCodes.isEmpty()) return
-        val mappings = getCustomMappings(context).toMutableMap()
-        var changed = false
-        for (code in keyCodes) {
-            if (mappings.remove(code) != null) {
-                changed = true
+        val prefs = getPrefs(context)
+        synchronized(cacheLock) {
+            val current = getCustomMappingsLocked(prefs)
+            val updated = HashMap<Int, String>(current)
+            var changed = false
+            for (code in keyCodes) {
+                if (updated.remove(code) != null) {
+                    changed = true
+                }
             }
-        }
-        if (changed) {
-            getPrefs(context).edit().putString(KEY_CUSTOM_MAPPINGS, json.encodeToString(mappings)).apply()
+            if (changed) {
+                val snapshot = Collections.unmodifiableMap(updated)
+                val encoded = json.encodeToString(updated)
+                cachedCustomMappings = snapshot
+                cachedCustomMappingsRaw = encoded
+                prefs.edit().putString(KEY_CUSTOM_MAPPINGS, encoded).apply()
+            }
         }
     }
 

@@ -7,9 +7,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.baris.tvappswitcher.AppInfo
 import com.baris.tvappswitcher.AppListAdapter
 import com.baris.tvappswitcher.AppRepository
-import com.baris.tvappswitcher.ConfigManager
 import com.baris.tvappswitcher.R
-import kotlin.comparisons.compareBy
 
 class AppSelectionDialog(
     private val context: Context,
@@ -20,7 +18,7 @@ class AppSelectionDialog(
     private var dialog: AlertDialog? = null
 
     fun show() {
-        val apps = getAllInstalledApps().sortedBy { it.name.lowercase() }
+        val apps = AppRepository.getAllApps(context).sortedBy { it.name.lowercase() }
 
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
@@ -43,17 +41,6 @@ class AppSelectionDialog(
             dialog?.dismiss()
             onChosen(app)
         }
-    }
-
-    private fun getAllInstalledApps(): List<AppInfo> {
-        val all = AppRepository.getAllApps(context)
-        val customOrder = ConfigManager.getCustomAppOrder(context)
-        return all.sortedWith(
-            compareBy<AppInfo> {
-                val idx = customOrder.indexOf(it.packageName)
-                if (idx >= 0) idx else Int.MAX_VALUE
-            }.thenBy { it.name.lowercase() },
-        )
     }
 
     private val Int.dp: Int

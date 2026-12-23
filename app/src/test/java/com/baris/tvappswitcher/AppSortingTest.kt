@@ -1,9 +1,24 @@
 package com.baris.tvappswitcher
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class AppSortingTest {
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        ConfigManager.clearCacheForTesting()
+        ConfigManager.getPrefs(context).edit().clear().commit()
+    }
+
     @Test
     fun testNameSorting() {
         val app1 = AppInfo("YouTube", "com.youtube", null)
@@ -66,5 +81,30 @@ class AppSortingTest {
         assertEquals("YouTube", sorted[0].name)
         assertEquals("Amazon", sorted[1].name)
         assertEquals("Netflix", sorted[2].name)
+    }
+
+    @Test
+    fun testConfigManagerCustomSortWithUnlistedAndDuplicateEntries() {
+        val apps =
+            listOf(
+                AppInfo("YouTube", "com.youtube", null),
+                AppInfo("Netflix", "com.netflix", null),
+                AppInfo("disney+", "com.disney", null),
+                AppInfo("Amazon", "com.amazon", null),
+                AppInfo("Apple TV", "com.apple", null),
+            )
+
+        // Duplicate "com.youtube" should retain its first-occurrence index (0), matching indexOf semantics
+        ConfigManager.setCustomAppOrder(
+            context,
+            listOf("com.youtube", "com.netflix", "com.youtube"),
+        )
+        ConfigManager.setSortMode(context, ConfigManager.SortMode.CUSTOM)
+
+        val sorted = ConfigManager.sortApps(context, apps)
+        assertEquals(
+            listOf("com.youtube", "com.netflix", "com.amazon", "com.apple", "com.disney"),
+            sorted.map { it.packageName },
+        )
     }
 }
