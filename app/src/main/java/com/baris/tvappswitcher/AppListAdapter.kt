@@ -34,7 +34,7 @@ class AppListAdapter(
         position: Int,
     ) {
         val app = apps[position]
-        holder.ivIcon.setImageDrawable(AppRepository.getAppIcon(holder.itemView.context, app))
+        AppRepository.bindAppIcon(holder.ivIcon, app)
         holder.tvName.text = app.name
         holder.itemView.setOnClickListener {
             val pos = holder.bindingAdapterPosition
