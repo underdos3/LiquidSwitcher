@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -48,6 +49,11 @@ class MainActivity : AppCompatActivity() {
 
     private var activeTab = 0
     private var isUpdatingUi = false
+    private var lastRenderedPreviewSignature: List<Pair<String, String>>? = null
+
+    @VisibleForTesting
+    internal var inlinePreviewRebuildCount: Int = 0
+        private set
 
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
@@ -783,7 +789,7 @@ class MainActivity : AppCompatActivity() {
             val showCustomOrder = ConfigManager.getSortMode(this@MainActivity) == ConfigManager.SortMode.CUSTOM
             rowCustomOrder.root.visibility = if (showCustomOrder) View.VISIBLE else View.GONE
 
-            val allApps = AppRepository.getAllApps(this@MainActivity)
+            val allApps = AppRepository.getCachedApps()
             val enabledFilter = ConfigManager.getEnabledPackages(this@MainActivity)
             val visibleCount = if (enabledFilter != null && enabledFilter.isNotEmpty()) {
                 allApps.count { enabledFilter.contains(it.packageName) }
@@ -796,9 +802,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAppsInlinePreview() {
+        if (!AppRepository.hasCachedApps() && AppRepository.isScanInFlight()) {
+            return
+        }
+        val apps = AppRepository.getCachedFilteredAndSortedApps(this)
+        val signature = apps.map { it.packageName to it.name }
+        if (signature == lastRenderedPreviewSignature) {
+            return
+        }
+        lastRenderedPreviewSignature = signature
+        inlinePreviewRebuildCount++
+
         val container = binding.paneApps.llAppsInlinePreview
         container.removeAllViews()
-        val apps = AppRepository.getFilteredAndSortedApps(this)
         if (apps.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = getString(R.string.no_apps_in_switcher)
