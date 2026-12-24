@@ -1,7 +1,6 @@
 package com.baris.tvappswitcher
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,7 +15,6 @@ class MappingAdapter(
     private val onClick: (Int) -> Unit,
 ) : RecyclerView.Adapter<MappingAdapter.ViewHolder>() {
     private val keys = mappings.keys.toList()
-    private val pm = context.packageManager
 
     class ViewHolder(
         view: View,
@@ -50,15 +48,24 @@ class MappingAdapter(
         val cachedApp = AppRepository.getAllApps(context).find { it.packageName == packageName }
         if (cachedApp != null) {
             holder.tvName.text = cachedApp.name
-            holder.ivIcon.setImageDrawable(AppRepository.getAppIcon(context, cachedApp))
+            AppRepository.bindAppIcon(holder.ivIcon, cachedApp)
         } else {
-            try {
-                val appInfo = pm.getApplicationInfo(packageName, 0)
-                holder.tvName.text = pm.getApplicationLabel(appInfo)
-                holder.ivIcon.setImageDrawable(pm.getApplicationIcon(appInfo))
-            } catch (e: PackageManager.NameNotFoundException) {
-                holder.tvName.text = context.getString(R.string.app_uninstalled_fmt, packageName)
-                holder.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+            holder.ivIcon.setTag(R.id.tag_icon_package, packageName)
+            holder.tvName.text = packageName
+            val cachedIcon = AppRepository.getCachedAppIcon(packageName, holder.ivIcon.resources)
+            holder.ivIcon.setImageDrawable(cachedIcon)
+
+            AppRepository.resolvePackageMetadataAndIconAsync(context, packageName) { label, icon ->
+                if (holder.ivIcon.getTag(R.id.tag_icon_package) != packageName || !holder.ivIcon.isAttachedToWindow) {
+                    return@resolvePackageMetadataAndIconAsync
+                }
+                if (label != null) {
+                    holder.tvName.text = label
+                    holder.ivIcon.setImageDrawable(icon)
+                } else {
+                    holder.tvName.text = context.getString(R.string.app_uninstalled_fmt, packageName)
+                    holder.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                }
             }
         }
 

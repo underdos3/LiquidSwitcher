@@ -840,7 +840,6 @@ class MainActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 )
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageDrawable(AppRepository.getAppIcon(this@MainActivity, app))
             }
             iconFrame.addView(ivIcon)
 
@@ -862,6 +861,7 @@ class MainActivity : AppCompatActivity() {
             itemCol.addView(iconFrame)
             itemCol.addView(tvLabel)
             container.addView(itemCol)
+            AppRepository.bindAppIcon(ivIcon, app)
         }
     }
 
