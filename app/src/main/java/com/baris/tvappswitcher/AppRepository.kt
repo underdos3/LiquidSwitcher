@@ -4,12 +4,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * High-performance in-memory repository for installed TV applications.
@@ -22,16 +28,38 @@ object AppRepository {
     private const val TAG = "AppRepository"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val fetchLock = Any()
 
     @Volatile
     private var cachedAllApps: List<AppInfo> = emptyList()
 
+    @Volatile
+    private var hasLoadedOnce: Boolean = false
+
     private val iconCache = android.util.LruCache<String, android.graphics.drawable.Drawable>(30)
 
     private val isInitialized = AtomicBoolean(false)
-    private val isFetching = AtomicBoolean(false)
+    private var registeredContext: Context? = null
+    private var inFlightFuture: CompletableFuture<List<AppInfo>>? = null
+    private val pendingCallbacks = mutableListOf<() -> Unit>()
 
     private val listeners = mutableListOf<() -> Unit>()
+
+    @VisibleForTesting
+    internal val scanCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val mainThreadScanCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val loadLabelCallCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val getApplicationLabelCallCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    @Volatile
+    internal var onBeforeScanForTesting: (() -> Unit)? = null
 
     private val packageChangeReceiver =
         object : BroadcastReceiver() {
@@ -46,6 +74,7 @@ object AppRepository {
 
     fun init(context: Context) {
         if (isInitialized.compareAndSet(false, true)) {
+            val appContext = context.applicationContext
             val filter =
                 IntentFilter().apply {
                     addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -54,12 +83,15 @@ object AppRepository {
                     addDataScheme("package")
                 }
             ContextCompat.registerReceiver(
-                context.applicationContext,
+                appContext,
                 packageChangeReceiver,
                 filter,
                 ContextCompat.RECEIVER_EXPORTED,
             )
-            refreshAppsAsync(context.applicationContext)
+            registeredContext = appContext
+            if (!hasLoadedOnce) {
+                refreshAppsAsync(appContext)
+            }
         }
     }
 
@@ -75,22 +107,36 @@ object AppRepository {
         }
     }
 
+    fun hasCachedApps(): Boolean = hasLoadedOnce
+
+    fun isScanInFlight(): Boolean = synchronized(fetchLock) { inFlightFuture != null }
+
+    fun getCachedApps(): List<AppInfo> = cachedAllApps
+
+    fun getCachedFilteredAndSortedApps(context: Context): List<AppInfo> = filterAndSortApps(context, cachedAllApps)
+
     fun getAllApps(context: Context): List<AppInfo> {
         if (!isInitialized.get()) {
             init(context)
         }
-        val cached = cachedAllApps
-        if (cached.isEmpty()) {
-            // Synchronous fallback only if cache has never been populated
-            val loaded = loadAppsFromPackageManager(context.applicationContext)
-            cachedAllApps = loaded
-            return loaded
+        if (hasLoadedOnce) {
+            return cachedAllApps
         }
-        return cached
+        val future = startOrJoinScan(context.applicationContext, onComplete = null)
+        return try {
+            future.get()
+        } catch (e: Exception) {
+            Log.e(TAG, "Interrupted while awaiting in-flight app scan", e)
+            cachedAllApps
+        }
     }
 
-    fun getFilteredAndSortedApps(context: Context): List<AppInfo> {
-        val allApps = getAllApps(context)
+    fun getFilteredAndSortedApps(context: Context): List<AppInfo> = filterAndSortApps(context, getAllApps(context))
+
+    private fun filterAndSortApps(
+        context: Context,
+        allApps: List<AppInfo>,
+    ): List<AppInfo> {
         val enabledFilter = ConfigManager.getEnabledPackages(context)
         val filtered =
             if (enabledFilter != null && enabledFilter.isNotEmpty()) {
@@ -105,29 +151,109 @@ object AppRepository {
         context: Context,
         onComplete: (() -> Unit)? = null,
     ) {
-        if (isFetching.getAndSet(true)) {
-            onComplete?.let { mainHandler.post(it) }
-            return
+        startOrJoinScan(context.applicationContext, onComplete)
+    }
+
+    private fun startOrJoinScan(
+        appContext: Context,
+        onComplete: (() -> Unit)?,
+    ): CompletableFuture<List<AppInfo>> {
+        val shouldStartScan: Boolean
+        val future: CompletableFuture<List<AppInfo>>
+        synchronized(fetchLock) {
+            if (onComplete != null) {
+                pendingCallbacks.add(onComplete)
+            }
+            val existing = inFlightFuture
+            if (existing != null) {
+                shouldStartScan = false
+                future = existing
+            } else {
+                shouldStartScan = true
+                future = CompletableFuture()
+                inFlightFuture = future
+            }
+        }
+
+        if (!shouldStartScan) {
+            return future
         }
 
         executor.execute {
+            var loaded: List<AppInfo> = cachedAllApps
+            var scanSucceeded = false
             try {
-                val loaded = loadAppsFromPackageManager(context.applicationContext)
+                onBeforeScanForTesting?.invoke()
+                loaded = loadAppsFromPackageManager(appContext)
                 cachedAllApps = loaded
-                pruneUninstalledPackages(context.applicationContext, loaded.map { it.packageName }.toSet())
+                hasLoadedOnce = true
+                scanSucceeded = true
+                pruneUninstalledPackages(appContext, loaded.map { it.packageName }.toSet())
                 Log.d(TAG, "Cached ${loaded.size} TV apps successfully in background")
-
-                mainHandler.post {
-                    onComplete?.invoke()
-                    val callbacks = synchronized(listeners) { listeners.toList() }
-                    callbacks.forEach { it.invoke() }
-                }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading installed TV apps in background", e)
             } finally {
-                isFetching.set(false)
+                val callbacksToRun: List<() -> Unit>
+                synchronized(fetchLock) {
+                    callbacksToRun = pendingCallbacks.toList()
+                    pendingCallbacks.clear()
+                    if (inFlightFuture === future) {
+                        inFlightFuture = null
+                    }
+                }
+                if (scanSucceeded || callbacksToRun.isNotEmpty()) {
+                    mainHandler.post {
+                        callbacksToRun.forEach { it.invoke() }
+                        if (scanSucceeded) {
+                            val registeredListeners = synchronized(listeners) { listeners.toList() }
+                            registeredListeners.forEach { it.invoke() }
+                        }
+                    }
+                }
+                future.complete(loaded)
             }
         }
+        return future
+    }
+
+    @VisibleForTesting
+    internal fun awaitInFlightScanForTesting(timeoutMs: Long = 5_000L) {
+        val future = synchronized(fetchLock) { inFlightFuture } ?: return
+        future.get(timeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    @VisibleForTesting
+    internal fun resetForTesting() {
+        val activeFuture = synchronized(fetchLock) { inFlightFuture }
+        if (activeFuture != null) {
+            try {
+                activeFuture.get(5_000L, TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {
+            }
+        }
+        synchronized(fetchLock) {
+            inFlightFuture = null
+            pendingCallbacks.clear()
+        }
+        synchronized(listeners) {
+            listeners.clear()
+        }
+        registeredContext?.let { ctx ->
+            try {
+                ctx.unregisterReceiver(packageChangeReceiver)
+            } catch (_: Exception) {
+            }
+        }
+        registeredContext = null
+        isInitialized.set(false)
+        cachedAllApps = emptyList()
+        hasLoadedOnce = false
+        iconCache.evictAll()
+        scanCount.set(0)
+        mainThreadScanCount.set(0)
+        loadLabelCallCount.set(0)
+        getApplicationLabelCallCount.set(0)
+        onBeforeScanForTesting = null
     }
 
     private fun pruneUninstalledPackages(
@@ -193,7 +319,43 @@ object AppRepository {
         }
     }
 
-    private fun loadAppsFromPackageManager(context: Context): List<AppInfo> {
+    private fun resolveAppLabel(
+        pm: PackageManager,
+        ri: ResolveInfo,
+        pkg: String,
+    ): String {
+        val appLabel =
+            try {
+                getApplicationLabelCallCount.incrementAndGet()
+                pm.getApplicationLabel(ri.activityInfo.applicationInfo).toString()
+            } catch (e: Exception) {
+                ""
+            }
+        if (appLabel.isNotBlank() && !appLabel.contains('.')) {
+            return appLabel
+        }
+
+        val rawLabel =
+            try {
+                loadLabelCallCount.incrementAndGet()
+                ri.loadLabel(pm).toString()
+            } catch (e: Exception) {
+                ""
+            }
+        return when {
+            rawLabel.isNotBlank() && !rawLabel.contains('.') -> rawLabel
+            rawLabel.isNotBlank() -> rawLabel.substringAfterLast('.')
+            else -> pkg.substringAfterLast('.')
+        }
+    }
+
+    @VisibleForTesting
+    internal fun loadAppsFromPackageManager(context: Context): List<AppInfo> {
+        scanCount.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            mainThreadScanCount.incrementAndGet()
+        }
+
         val pm = context.packageManager
         val appsMap = mutableMapOf<String, AppInfo>()
         val selfPkg = context.packageName
@@ -208,27 +370,10 @@ object AppRepository {
             val pkg = ri.activityInfo.packageName
             if (pkg == selfPkg) continue
             try {
-                val rawLabel =
-                    try {
-                        ri.loadLabel(pm).toString()
-                    } catch (e: Exception) {
-                        ""
-                    }
-                val appLabel =
-                    try {
-                        pm.getApplicationLabel(ri.activityInfo.applicationInfo).toString()
-                    } catch (e: Exception) {
-                        ""
-                    }
-                val label =
-                    when {
-                        appLabel.isNotBlank() && !appLabel.contains('.') -> appLabel
-                        rawLabel.isNotBlank() && !rawLabel.contains('.') -> rawLabel
-                        rawLabel.isNotBlank() -> rawLabel.substringAfterLast('.')
-                        else -> pkg.substringAfterLast('.')
-                    }
                 val actName = ri.activityInfo.name ?: ""
-                if (ConfigManager.isSystemExcludedApp(context, pkg, actName, label)) continue
+                if (ConfigManager.isSystemExcludedPackageOrActivity(context, pkg, actName)) continue
+                val label = resolveAppLabel(pm, ri, pkg)
+                if (ConfigManager.isSystemExcludedLabel(context, label)) continue
 
                 appsMap[pkg] = AppInfo(label, pkg, null)
             } catch (e: Exception) {
@@ -246,27 +391,10 @@ object AppRepository {
             val pkg = ri.activityInfo.packageName
             if (pkg == selfPkg || appsMap.containsKey(pkg)) continue
             try {
-                val rawLabel =
-                    try {
-                        ri.loadLabel(pm).toString()
-                    } catch (e: Exception) {
-                        ""
-                    }
-                val appLabel =
-                    try {
-                        pm.getApplicationLabel(ri.activityInfo.applicationInfo).toString()
-                    } catch (e: Exception) {
-                        ""
-                    }
-                val label =
-                    when {
-                        appLabel.isNotBlank() && !appLabel.contains('.') -> appLabel
-                        rawLabel.isNotBlank() && !rawLabel.contains('.') -> rawLabel
-                        rawLabel.isNotBlank() -> rawLabel.substringAfterLast('.')
-                        else -> pkg.substringAfterLast('.')
-                    }
                 val actName = ri.activityInfo.name ?: ""
-                if (ConfigManager.isSystemExcludedApp(context, pkg, actName, label)) continue
+                if (ConfigManager.isSystemExcludedPackageOrActivity(context, pkg, actName)) continue
+                val label = resolveAppLabel(pm, ri, pkg)
+                if (ConfigManager.isSystemExcludedLabel(context, label)) continue
 
                 appsMap[pkg] = AppInfo(label, pkg, null)
             } catch (e: Exception) {
