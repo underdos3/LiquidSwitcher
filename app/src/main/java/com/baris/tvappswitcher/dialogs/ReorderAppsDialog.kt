@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -30,14 +31,14 @@ class ReorderAppsDialog(
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ContextCompat.getColor(context, R.color.surface_card))
-            setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+            setPadding(context.dpToPx(20), context.dpToPx(8), context.dpToPx(20), context.dpToPx(8))
         }
 
         val tvInstructions = TextView(context).apply {
             text = context.getString(R.string.reorder_instructions)
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-            setPadding(4.dp, 4.dp, 4.dp, 12.dp)
+            setPadding(context.dpToPx(4), context.dpToPx(4), context.dpToPx(4), context.dpToPx(12))
         }
         container.addView(tvInstructions)
 
@@ -45,7 +46,7 @@ class ReorderAppsDialog(
             layoutManager = LinearLayoutManager(context)
             clipChildren = false
             clipToPadding = false
-            setPadding(4.dp, 4.dp, 4.dp, 4.dp)
+            setPadding(context.dpToPx(4), context.dpToPx(4), context.dpToPx(4), context.dpToPx(4))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (context.resources.displayMetrics.heightPixels * 0.52).toInt(),
@@ -63,7 +64,7 @@ class ReorderAppsDialog(
         rv.adapter = adapter
         container.addView(rv)
 
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+        val previousFocus = (context as? AppCompatActivity)?.currentFocus
 
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_customize_order_title)
@@ -83,11 +84,12 @@ class ReorderAppsDialog(
                 ConfigManager.setSortMode(context, ConfigManager.SortMode.CUSTOM)
                 onDismiss()
             }
-            .setOnDismissListener {
-                previousFocus?.requestFocus()
-                onDismiss()
-            }
             .show()
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                onAfterRestoreFocus = onDismiss,
+            )
     }
 
     private fun getAllInstalledApps(): List<AppInfo> {
@@ -103,7 +105,4 @@ class ReorderAppsDialog(
             }.thenBy { it.name.lowercase() },
         )
     }
-
-    private val Int.dp: Int
-        get() = (this * context.resources.displayMetrics.density).toInt()
 }
