@@ -10,8 +10,6 @@
     <!-- Unified Primary Accent (Cyan #00E5FF - Locked Single Accent) -->
     <color name="accent_primary">#00E5FF</color>
     <color name="accent_primary_variant">#00B0FF</color>
-    <color name="accent_primary_dim">#3300E5FF</color>
-    <color name="accent_primary_subtle">#1A00E5FF</color>
 
     <!-- Text & Icon Hierarchy -->
     <color name="text_primary">#FFFFFF</color>
@@ -28,16 +26,5 @@
     <color name="surface_row_focused">#25293E</color>
 
     <!-- Controls & States -->
-    <color name="btn_bg_normal">#242436</color>
     <color name="btn_stroke_normal">#4A4A68</color>
-    <color name="btn_stroke_focused">#FFFFFF</color>
-    <color name="switch_track_on">#00B8D4</color>
-    <color name="switch_track_off">#2A2E42</color>
-
-    <!-- Legacy / Compatibility Colors -->
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="bg_dark">#FF101018</color>
-    <color name="card_dark">#FF1A1A26</color>
-    <color name="text_light">#FFFFFFFF</color>
 </resources>

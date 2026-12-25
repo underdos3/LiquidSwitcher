@@ -26,15 +26,10 @@
     <string name="settings_rail_label">Settings</string>
     <string name="tab_switching">Switching</string>
     <string name="tab_apps">Apps</string>
-    <string name="tab_dock_sizing">Dock Sizing</string>
-    <string name="tab_dock_appearance">Dock Look</string>
     <string name="tab_switcher_look">Switcher Look</string>
     <string name="tab_shortcuts">Shortcuts</string>
     <string name="pane_apps_title">App Management</string>
-    <string name="pane_dock_appearance_title">Dock Appearance</string>
     <string name="pane_switcher_look_title">Switcher Look &amp; Studio</string>
-    <string name="section_geometry_glass">Geometry &amp; Glass Optics</string>
-    <string name="section_hud_indicators">HUD &amp; Indicators</string>
     <string name="label_current_dock_sequence">CURRENT SWITCHER SEQUENCE</string>
     <string name="shortcuts_mapped_label">Mapped Shortcuts</string>
 
@@ -42,30 +37,19 @@
     <string name="section_switching_timing">Remote Switching &amp; Timing Settings</string>
     <string name="label_switch_next">Switch to Next App</string>
     <string name="label_switch_prev">Switch to Previous App</string>
-    <string name="btn_change_key">Change Key</string>
     <string name="label_countdown_delay">Auto-Switch Countdown Delay</string>
-    <string name="btn_change_delay">Change Delay</string>
     <string name="label_app_sort_order">App Sort Order</string>
-    <string name="btn_change">Change</string>
-    <string name="btn_reorder">Reorder</string>
-    <string name="btn_hide_apps">Hide Apps</string>
     <string name="label_visible_apps">Visible Apps</string>
-    <string name="btn_manage">Manage</string>
     <string name="visible_apps_count_fmt">%1$d of %2$d visible</string>
     <string name="label_custom_order">Custom App Order</string>
     <string name="desc_custom_order">Manual Sequence</string>
     <string name="label_single_key_mode">One-Button Remote Mode</string>
-    <string name="single_key_enabled">Enabled (Single-Button Cycle)</string>
-    <string name="single_key_disabled">Disabled (2 Keys: CH+/CH-)</string>
     <string name="label_audio_cues">Remote Audio Cues</string>
-    <string name="audio_cues_on">Audio Cues: ON</string>
-    <string name="audio_cues_off">Audio Cues: OFF</string>
 
     <!-- Accessibility Service Description -->
     <string name="accessibility_service_desc">Enables Liquid Switcher to detect designated TV remote buttons (such as CH+/CH- or color buttons) to open the dock switcher overlay and switch between applications.</string>
 
     <!-- Section 2: Dock Customization -->
-    <string name="section_dock_customization">Dock Customization</string>
     <string name="label_dock_size">Dock Size</string>
     <string name="label_dock_transparency">Transparency</string>
     <string name="label_dock_margin">Bottom Margin</string>
@@ -76,8 +60,6 @@
     <string name="desc_show_countdown">Timer bar above dock</string>
     <string name="single_key_subtitle">Cycle apps using only one remote button</string>
     <string name="audio_cues_subtitle">Play subtle audio click on each step</string>
-    <string name="btn_change_delay_fmt">Change (%1$s)</string>
-    <string name="btn_visible_count_fmt">Visible (%1$d/%2$d)</string>
     <string name="btn_show_adb_command">Show ADB Command</string>
     <string name="adb_setup_title">ADB 1-Click Fast Setup</string>
     <string name="adb_setup_msg">If TV menus are confusing, connect via ADB and run these two commands from your computer:\n\n1. Enable Service:\n%1$s\n\n2. Turn Accessibility ON:\n%2$s</string>
@@ -95,9 +77,6 @@
     <string name="dialog_test_key_detected">Detected Key: %1$s\nKeyCode: %2$d\n\nStatus: Supported for shortcuts &amp; switcher!</string>
 
     <!-- Section 4: Instructions -->
-
-    <!-- Section 5: About Card -->
-    <string name="section_about">About Liquid Switcher</string>
 
     <!-- Dialogs & Prompts -->
     <string name="dialog_title_next_key">Press Remote Button for \'Switch Next\'</string>
@@ -119,33 +98,17 @@
     <string name="sort_alphabetical">Alphabetical (A - Z)</string>
     <string name="sort_recency">Recency (Most Recent First)</string>
     <string name="sort_custom">Custom Order</string>
-    <string name="move_to_top">⏫ Move to Top</string>
-    <string name="move_up">▲ Move Up</string>
-    <string name="move_down">▼ Move Down</string>
-    <string name="move_to_bottom">⏬ Move to Bottom</string>
     <string name="reset_to_az">Reset to A-Z</string>
     <string name="reorder_hint_focus">Press OK to move</string>
     <string name="reorder_hint_grabbed">▲/▼ Move · OK to drop</string>
     <string name="reorder_instructions">Select an app and press OK to grab it, then use Up/Down arrows to move it.</string>
 
     <!-- Toasts & Feedback -->
-    <string name="order_reset_toast">Order reset to Alphabetical (A-Z)</string>
     <string name="apps_saved_visible_toast">Saved: %1$d apps visible</string>
-    <string name="all_apps_visible_toast">All apps made visible</string>
-    <string name="no_apps_found">No apps found</string>
-    <string name="no_apps_to_reorder">No apps found to reorder</string>
     <string name="key_next_set_toast">Next Key set to: %1$s</string>
     <string name="key_prev_set_toast">Previous Key set to: %1$s</string>
     <string name="key_mapped_toast">Mapped %1$s to %2$s</string>
-    <string name="sort_order_set_toast">Sort order set to: %1$s</string>
-    <string name="countdown_set_toast">Switch countdown set to: %1$s</string>
 
-    <!-- Legacy / compatibility -->
-    <string name="service_not_enabled">Accessibility Service is OFF. Click to enable.</string>
-    <string name="service_enabled">Accessibility Service is ON.</string>
-    <string name="add_mapping">Add Key Mapping</string>
-    <string name="press_key_msg">Press a key on your remote now...</string>
-    <string name="invalid_key">Invalid Key. You cannot map directional or system keys.</string>
     <!-- Dock Size Labels -->
     <string name="dock_size_small">Small</string>
     <string name="dock_size_compact">Compact</string>
@@ -197,12 +160,7 @@
 
     <!-- Empty Switcher -->
     <string name="no_apps_in_switcher">No apps available in switcher</string>
-    <string name="app_not_available">App not available</string>
     <string name="empty_state_message">Enable apps in settings or install TV apps from Play Store</string>
-
-    <!-- Last App Quick Switch -->
-    <string name="btn_assign_key">Assign Key</string>
-    <string name="btn_clear_key">Clear</string>
 
     <!-- Long Press Trigger -->
 </resources>
