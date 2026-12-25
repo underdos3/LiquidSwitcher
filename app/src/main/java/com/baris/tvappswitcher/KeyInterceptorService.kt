@@ -10,12 +10,14 @@ import android.os.Build
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 
 class KeyInterceptorService : AccessibilityService() {
     private lateinit var overlay: AppSwitcherOverlay
     private var currentForegroundPackage: String? = null
     private var previousForegroundPackage: String? = null
+    private var activeWindowPackage: String? = null
 
     private val controlReceiver =
         object : BroadcastReceiver() {
@@ -148,19 +150,25 @@ class KeyInterceptorService : AccessibilityService() {
         }
     }
 
+    @VisibleForTesting
+    internal fun isTransientSystemWindow(pkg: String): Boolean = pkg == "android" ||
+        pkg.contains("systemui", ignoreCase = true) ||
+        pkg.contains("inputmethod", ignoreCase = true) ||
+        pkg.contains("katniss", ignoreCase = true) ||
+        pkg.contains("googlequicksearchbox", ignoreCase = true)
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString()
-            if (pkg != null &&
-                pkg != packageName &&
-                !pkg.contains("systemui", ignoreCase = true) &&
+            val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+            if (isTransientSystemWindow(pkg)) {
+                return
+            }
+            activeWindowPackage = pkg
+            if (pkg != packageName &&
                 !pkg.contains("launcher", ignoreCase = true) &&
                 !pkg.contains("tv.settings", ignoreCase = true) &&
-                !pkg.contains("katniss", ignoreCase = true) &&
-                !pkg.contains("inputmethod", ignoreCase = true) &&
-                !pkg.contains("backdrop", ignoreCase = true) &&
-                !pkg.contains("googlequicksearchbox", ignoreCase = true)
+                !pkg.contains("backdrop", ignoreCase = true)
             ) {
                 if (pkg != currentForegroundPackage) {
                     previousForegroundPackage = currentForegroundPackage
@@ -305,6 +313,11 @@ class KeyInterceptorService : AccessibilityService() {
             }
         }
 
+        // Bypass switcher trigger keys and custom shortcuts when the active foreground app is excluded
+        if (ConfigManager.isPackageKeyExcluded(this, activeWindowPackage)) {
+            return super.onKeyEvent(event)
+        }
+
         // 3. Switcher Trigger Keys (Program Up / Program Down or Single Key)
         if (keyCode == nextKey || (!singleKeyMode && keyCode == prevKey)) {
             if (action == KeyEvent.ACTION_DOWN) {
@@ -410,6 +423,7 @@ class KeyInterceptorService : AccessibilityService() {
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 startActivity(intent)
+                activeWindowPackage = targetPackage
             } else {
                 // Fallback for non-standard or sideloaded TV apps without default launch intent
                 val leanbackIntent =
@@ -435,6 +449,7 @@ class KeyInterceptorService : AccessibilityService() {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                         }
                     startActivity(explicitIntent)
+                    activeWindowPackage = targetPackage
                 }
             }
         } catch (e: Exception) {

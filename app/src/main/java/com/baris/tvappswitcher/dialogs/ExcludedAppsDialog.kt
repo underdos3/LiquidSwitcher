@@ -1,0 +1,137 @@
+package com.baris.tvappswitcher.dialogs
+
+import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.baris.tvappswitcher.AppRepository
+import com.baris.tvappswitcher.ConfigManager
+import com.baris.tvappswitcher.ExcludedAppsAdapter
+import com.baris.tvappswitcher.R
+
+class ExcludedAppsDialog(
+    private val context: Context,
+    private val onDismiss: () -> Unit,
+) {
+    private var dialog: AlertDialog? = null
+
+    fun show() {
+        val allApps = AppRepository.getAllApps(context).sortedBy { it.name.lowercase() }
+        if (allApps.isEmpty()) {
+            Toast.makeText(context, R.string.no_apps_found, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val previousFocus = (context as? AppCompatActivity)?.currentFocus
+        val currentExcluded = ConfigManager.getExcludedKeyPackages(context).toMutableSet()
+
+        val container =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(context.getColor(R.color.surface_card))
+                setPadding(16.dp, 12.dp, 16.dp, 8.dp)
+            }
+
+        val headerLayout =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(8.dp, 4.dp, 8.dp, 12.dp)
+            }
+
+        val tvSummary =
+            TextView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+                textSize = 14f
+                setTextColor(context.getColor(R.color.accent_primary))
+                text = formatSummary(currentExcluded.size)
+            }
+
+        val btnSelectAll =
+            AppCompatButton(context).apply {
+                text = context.getString(R.string.select_all)
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setBackgroundResource(R.drawable.selector_tv_btn_bg)
+                setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+                isFocusable = true
+                isClickable = true
+            }
+
+        val btnDeselectAll =
+            AppCompatButton(context).apply {
+                text = context.getString(R.string.deselect_all)
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setBackgroundResource(R.drawable.selector_tv_btn_bg)
+                setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+                isFocusable = true
+                isClickable = true
+                val lp =
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    )
+                lp.marginStart = 12.dp
+                layoutParams = lp
+            }
+
+        headerLayout.addView(tvSummary)
+        headerLayout.addView(btnSelectAll)
+        headerLayout.addView(btnDeselectAll)
+        container.addView(headerLayout)
+
+        val rv =
+            RecyclerView(context).apply {
+                layoutManager = LinearLayoutManager(context)
+                setPadding(4.dp, 4.dp, 4.dp, 4.dp)
+                val lp =
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (context.resources.displayMetrics.heightPixels * 0.55).toInt(),
+                    )
+                layoutParams = lp
+            }
+
+        val adapter =
+            ExcludedAppsAdapter(
+                apps = allApps,
+                excludedPackages = currentExcluded,
+                onCountChanged = { tvSummary.text = formatSummary(currentExcluded.size) },
+            )
+        rv.adapter = adapter
+        container.addView(rv)
+
+        btnSelectAll.setOnClickListener { adapter.selectAll() }
+        btnDeselectAll.setOnClickListener { adapter.deselectAll() }
+
+        dialog =
+            AlertDialog
+                .Builder(context)
+                .setTitle(R.string.dialog_excluded_apps_title)
+                .setView(container)
+                .setPositiveButton(R.string.save) { _, _ ->
+                    ConfigManager.setExcludedKeyPackages(context, currentExcluded)
+                }.setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener {
+                    onDismiss()
+                    previousFocus?.requestFocus()
+                }.show()
+    }
+
+    private fun formatSummary(count: Int): String = when (count) {
+        0 -> context.getString(R.string.excluded_apps_summary_none)
+        1 -> context.getString(R.string.excluded_apps_summary_one)
+        else -> context.getString(R.string.excluded_apps_summary_fmt, count)
+    }
+
+    private val Int.dp: Int
+        get() = (this * context.resources.displayMetrics.density).toInt()
+}

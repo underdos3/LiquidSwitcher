@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -130,7 +131,8 @@ object AppRepository {
         }
     }
 
-    private fun pruneUninstalledPackages(
+    @VisibleForTesting
+    internal fun pruneUninstalledPackages(
         context: Context,
         installedPackages: Set<String>,
     ) {
@@ -157,6 +159,14 @@ object AppRepository {
                 val invalidKeys = customMappings.filter { !installedPackages.contains(it.value) }.keys
                 if (invalidKeys.isNotEmpty()) {
                     ConfigManager.removeCustomMappings(context, invalidKeys)
+                }
+            }
+
+            val excludedKeyPackages = ConfigManager.getExcludedKeyPackages(context)
+            if (excludedKeyPackages.isNotEmpty()) {
+                val prunedExcluded = excludedKeyPackages.filter { installedPackages.contains(it) }.toSet()
+                if (prunedExcluded.size != excludedKeyPackages.size) {
+                    ConfigManager.setExcludedKeyPackages(context, prunedExcluded)
                 }
             }
         } catch (e: Exception) {
