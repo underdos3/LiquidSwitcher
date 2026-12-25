@@ -1,12 +1,15 @@
 package com.baris.tvappswitcher
 
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Outline
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
@@ -48,6 +51,7 @@ class MainActivity : AppCompatActivity() {
 
     private var activeTab = 0
     private var isUpdatingUi = false
+    internal var isServiceBoundProvider: () -> Boolean = { KeyInterceptorService.instance != null }
 
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
@@ -244,23 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupListeners() {
         with(binding) {
             tvServiceStatus.setOnClickListener {
-                if (isServiceCurrentlyEnabled()) {
-                    val dialog = AlertDialog.Builder(this@MainActivity)
-                        .setTitle(R.string.service_active_title)
-                        .setMessage(R.string.service_active_message)
-                        .setPositiveButton(R.string.open_settings) { _, _ ->
-                            launchTvSettings()
-                        }
-                        .setNeutralButton(R.string.btn_show_adb_command) { _, _ ->
-                            AdbSetupDialog(this@MainActivity) {}.show()
-                        }
-                        .setNegativeButton(R.string.close, null)
-                        .show()
-
-                    dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
-                } else {
-                    openAccessibilitySettings()
-                }
+                showServiceStatusDialog()
             }
 
             paneSwitching.rowNextKey.root.setOnClickListener {
@@ -958,18 +946,135 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateServiceStatus() {
-        val isEnabled = isServiceCurrentlyEnabled()
+    internal fun isIgnoringBatteryOptimizations(): Boolean {
+        val powerManager = getSystemService(PowerManager::class.java)
+        return powerManager?.isIgnoringBatteryOptimizations(packageName) ?: false
+    }
+
+    internal fun getServiceHealthState(): ServiceHealthState = resolveServiceHealthState(
+        isEnabledInSettings = isServiceCurrentlyEnabled(),
+        isServiceBound = isServiceBoundProvider(),
+        isBatteryOptimizationIgnored = isIgnoringBatteryOptimizations(),
+    )
+
+    internal fun updateServiceStatus() {
+        val healthState = getServiceHealthState()
+        val labelRes: Int
+        val labelColorRes: Int
+        val dotDrawableRes: Int
+
+        when (healthState) {
+            ServiceHealthState.ACTIVE -> {
+                labelRes = R.string.service_status_active
+                labelColorRes = R.color.text_primary
+                dotDrawableRes = R.drawable.bg_status_dot_on
+            }
+            ServiceHealthState.ACTIVE_BATTERY_RESTRICTED -> {
+                labelRes = R.string.service_status_battery_restricted
+                labelColorRes = R.color.status_warning
+                dotDrawableRes = R.drawable.bg_status_dot_warning
+            }
+            ServiceHealthState.ENABLED_UNBOUND -> {
+                labelRes = R.string.service_status_unbound
+                labelColorRes = R.color.status_warning
+                dotDrawableRes = R.drawable.bg_status_dot_warning
+            }
+            ServiceHealthState.INACTIVE -> {
+                labelRes = R.string.service_status_inactive
+                labelColorRes = R.color.text_secondary
+                dotDrawableRes = R.drawable.bg_status_dot_off
+            }
+        }
+
         with(binding) {
-            tvServiceStatusLabel.setText(
-                if (isEnabled) R.string.service_status_active else R.string.service_status_inactive,
-            )
+            tvServiceStatusLabel.setText(labelRes)
             tvServiceStatusLabel.setTextColor(
-                ContextCompat.getColorStateList(this@MainActivity, if (isEnabled) R.color.text_primary else R.color.text_secondary),
+                ContextCompat.getColorStateList(this@MainActivity, labelColorRes),
             )
-            serviceStatusDot.setBackgroundResource(
-                if (isEnabled) R.drawable.bg_status_dot_on else R.drawable.bg_status_dot_off,
-            )
+            serviceStatusDot.setBackgroundResource(dotDrawableRes)
+        }
+    }
+
+    private fun batteryStatusLabel(isExempt: Boolean): String = getString(
+        if (isExempt) R.string.service_battery_exempt else R.string.service_battery_restricted,
+    )
+
+    private fun showServiceStatusDialog() {
+        val healthState = getServiceHealthState()
+        val isBatteryExempt = isIgnoringBatteryOptimizations()
+        val batteryLabel = batteryStatusLabel(isBatteryExempt)
+
+        when (healthState) {
+            ServiceHealthState.ACTIVE -> {
+                val message = getString(
+                    R.string.service_active_message,
+                    getString(R.string.service_binding_active),
+                    batteryLabel,
+                )
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle(R.string.service_active_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.open_settings) { _, _ ->
+                        launchTvSettings()
+                    }
+                    .setNeutralButton(R.string.btn_show_adb_command) { _, _ ->
+                        AdbSetupDialog(this) {}.show()
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+
+                dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            ServiceHealthState.ACTIVE_BATTERY_RESTRICTED -> {
+                val message = getString(
+                    R.string.service_battery_restricted_message,
+                    getString(R.string.service_binding_active),
+                    batteryLabel,
+                )
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle(R.string.service_battery_restricted_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.open_battery_settings) { _, _ ->
+                        launchBatteryOptimizationSettings()
+                    }
+                    .setNeutralButton(R.string.btn_show_adb_command) { _, _ ->
+                        AdbSetupDialog(this) {}.show()
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+
+                dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            ServiceHealthState.ENABLED_UNBOUND -> {
+                val message = getString(
+                    R.string.service_unbound_message,
+                    getString(R.string.service_binding_unbound),
+                    batteryLabel,
+                )
+                val builder = AlertDialog.Builder(this)
+                    .setTitle(R.string.service_unbound_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.open_settings) { _, _ ->
+                        launchTvSettings()
+                    }
+                    .setNegativeButton(R.string.close, null)
+
+                if (!isBatteryExempt) {
+                    builder.setNeutralButton(R.string.open_battery_settings) { _, _ ->
+                        launchBatteryOptimizationSettings()
+                    }
+                } else {
+                    builder.setNeutralButton(R.string.btn_show_adb_command) { _, _ ->
+                        AdbSetupDialog(this) {}.show()
+                    }
+                }
+
+                val dialog = builder.show()
+                dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            ServiceHealthState.INACTIVE -> {
+                openAccessibilitySettings()
+            }
         }
     }
 
@@ -1008,9 +1113,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val message = getString(
+            R.string.dialog_enable_service_msg,
+            getString(R.string.service_binding_inactive),
+            batteryStatusLabel(isIgnoringBatteryOptimizations()),
+        )
+
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.dialog_enable_service_title)
-            .setMessage(R.string.dialog_enable_service_msg)
+            .setMessage(message)
             .setPositiveButton(R.string.open_settings) { _, _ ->
                 launchTvSettings()
             }
@@ -1024,17 +1135,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tryEnableServiceProgrammatically(): Boolean = try {
-        val serviceComponent = "$packageName/${KeyInterceptorService::class.java.name}"
+        val targetComponent = ComponentName(this, KeyInterceptorService::class.java)
         val currentServices = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: ""
-
-        val newServices = if (!currentServices.contains(serviceComponent)) {
-            if (currentServices.isBlank()) serviceComponent else "$currentServices:$serviceComponent"
-        } else {
-            currentServices
-        }
+        )
+        val newServices = AdbSetupDialog.mergeEnabledAccessibilityServices(currentServices, targetComponent)
 
         val setServices = Settings.Secure.putString(
             contentResolver,
@@ -1051,7 +1157,36 @@ class MainActivity : AppCompatActivity() {
         false
     }
 
-    private fun launchTvSettings() {
+    internal fun launchBatteryOptimizationSettings(
+        startActivityFn: (Intent) -> Unit = { startActivity(it) },
+    ): Boolean {
+        val intentsToTry = listOf(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ),
+        )
+
+        for (intent in intentsToTry) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivityFn(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Some Android TV firmwares omit battery or app-details intents; try next fallback.
+            } catch (_: SecurityException) {
+                // Fall through to the next settings entry point.
+            }
+        }
+
+        launchTvSettings(startActivityFn)
+        return false
+    }
+
+    internal fun launchTvSettings(
+        startActivityFn: (Intent) -> Unit = { startActivity(it) },
+    ) {
         val intentsToTry = listOf(
             Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
             Intent(Settings.ACTION_SETTINGS),
@@ -1062,7 +1197,7 @@ class MainActivity : AppCompatActivity() {
         for (intent in intentsToTry) {
             try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
+                startActivityFn(intent)
                 return
             } catch (e: Exception) {
             }
@@ -1112,9 +1247,27 @@ class MainActivity : AppCompatActivity() {
         rowTitle.setText(title)
     }
 
-    private companion object {
-        const val KEY_ACTIVE_TAB = "active_tab"
-        const val TAB_SWITCHER_LOOK = 2
+    internal enum class ServiceHealthState {
+        ACTIVE,
+        ACTIVE_BATTERY_RESTRICTED,
+        ENABLED_UNBOUND,
+        INACTIVE,
+    }
+
+    companion object {
+        private const val KEY_ACTIVE_TAB = "active_tab"
+        private const val TAB_SWITCHER_LOOK = 2
+
+        internal fun resolveServiceHealthState(
+            isEnabledInSettings: Boolean,
+            isServiceBound: Boolean,
+            isBatteryOptimizationIgnored: Boolean,
+        ): ServiceHealthState = when {
+            !isEnabledInSettings -> ServiceHealthState.INACTIVE
+            !isServiceBound -> ServiceHealthState.ENABLED_UNBOUND
+            !isBatteryOptimizationIgnored -> ServiceHealthState.ACTIVE_BATTERY_RESTRICTED
+            else -> ServiceHealthState.ACTIVE
+        }
     }
 }
 

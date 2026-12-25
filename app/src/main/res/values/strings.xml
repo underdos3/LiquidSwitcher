@@ -13,11 +13,23 @@
 
     <!-- Service Status -->
     <string name="service_status_active">Service Active</string>
+    <string name="service_status_battery_restricted">Active · Battery Restricted</string>
+    <string name="service_status_unbound">Enabled · Not Bound</string>
     <string name="service_status_inactive">Inactive - Click to enable</string>
     <string name="service_active_title">Service Active</string>
-    <string name="service_active_message">Liquid Switcher Service is currently active and monitoring remote keys.\n\nDo you want to open TV Settings?</string>
+    <string name="service_active_message">Accessibility Service: %1$s\nBattery Optimization: %2$s\n\nLiquid Switcher Service is active, bound, and exempt from battery optimization.\n\nDo you want to open TV Settings?</string>
+    <string name="service_battery_restricted_title">Battery Optimization Active</string>
+    <string name="service_battery_restricted_message">Accessibility Service: %1$s\nBattery Optimization: %2$s\n\nLiquid Switcher is currently running, but Android TV battery optimization may stop it after sleep or idle periods.\n\nDisable battery optimization for Liquid Switcher to keep remote switching reliable.</string>
+    <string name="service_unbound_title">Service Enabled but Not Running</string>
+    <string name="service_unbound_message">Accessibility Service: %1$s\nBattery Optimization: %2$s\n\nLiquid Switcher is enabled in Accessibility settings, but Android has not bound the live service (common after a reboot, update, or deep sleep).\n\nRecovery steps:\n1. Open Settings -> Device Preferences -> Accessibility.\n2. Toggle \'Liquid Switcher Service\' OFF, then ON again.\n3. Disable battery optimization for Liquid Switcher if restricted.</string>
+    <string name="service_binding_active">Active &amp; Bound</string>
+    <string name="service_binding_unbound">Enabled in Settings (Not Bound)</string>
+    <string name="service_binding_inactive">Inactive</string>
+    <string name="service_battery_exempt">Exempt (Unrestricted)</string>
+    <string name="service_battery_restricted">Restricted (May Stop in Background)</string>
+    <string name="open_battery_settings">Battery Settings</string>
     <string name="dialog_enable_service_title">Enable Accessibility Service</string>
-    <string name="dialog_enable_service_msg">To enable background remote switching on your TV:\n\n1. Click \'OPEN SETTINGS\' below.\n2. In the right panel, select \'Device Preferences\'.\n3. Scroll down and click \'Accessibility\'.\n4. Select \'Liquid Switcher Service\' and turn it ON.</string>
+    <string name="dialog_enable_service_msg">Accessibility Service: %1$s\nBattery Optimization: %2$s\n\nTo enable background remote switching on your TV:\n\n1. Click \'OPEN SETTINGS\' below.\n2. In the right panel, select \'Device Preferences\'.\n3. Scroll down and click \'Accessibility\'.\n4. Select \'Liquid Switcher Service\' and turn it ON.\n5. Disable battery optimization for Liquid Switcher so Android TV keeps it running.</string>
     <string name="accessibility_service_enabled_toast">Accessibility Service Enabled Successfully!</string>
     <string name="open_accessibility_manual_toast">Please open TV Settings -> Device Preferences -> Accessibility manually.</string>
     <string name="accessibility_service_running">Monitoring remote keys for app switching</string>
@@ -80,7 +92,7 @@
     <string name="btn_visible_count_fmt">Visible (%1$d/%2$d)</string>
     <string name="btn_show_adb_command">Show ADB Command</string>
     <string name="adb_setup_title">ADB 1-Click Fast Setup</string>
-    <string name="adb_setup_msg">If TV menus are confusing, connect via ADB and run these two commands from your computer:\n\n1. Enable Service:\n%1$s\n\n2. Turn Accessibility ON:\n%2$s</string>
+    <string name="adb_setup_msg">If TV menus are confusing, connect via ADB and run these commands from your computer (existing accessibility services are preserved):\n\n1. Enable Service:\n%1$s\n\n2. Turn Accessibility ON:\n%2$s\n\n3. Exempt from Battery Optimization:\n%3$s</string>
 
     <!-- Section 3: Direct Shortcuts & Remote Key Tester -->
     <string name="section_direct_shortcuts">Quick App Shortcuts (Direct Launch)</string>
