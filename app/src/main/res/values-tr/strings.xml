@@ -106,6 +106,8 @@
     <string name="dialog_manage_visibility_title">Uygulama Görünürlüğünü Yönet</string>
     <string name="visibility_status_visible">Değiştiricide Görünür</string>
     <string name="visibility_status_hidden">Değiştiricide Gizli</string>
+    <string name="apps_selected_count_fmt">%1$d / %2$d uygulama seçili</string>
+    <string name="select_at_least_one_app">En az 1 uygulama seçin</string>
     <string name="deselect_all">Tümünü Kaldır</string>
     <string name="dialog_select_sort_order">Uygulama Sıralamasını Seç</string>
     <string name="dialog_customize_order_title">Uygulama Sırasını Özelleştir</string>

@@ -20,21 +20,30 @@ class SortOrderDialog(
 
         val adapter = ArrayAdapter(context, R.layout.item_dialog_singlechoice, labels)
 
+        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+        var skipFocusRestore = false
+
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_select_sort_order)
             .setSingleChoiceItems(adapter, currentIndex) { dialog, which ->
                 val selectedMode = modes[which]
                 ConfigManager.setSortMode(context, selectedMode)
-                onDismiss()
 
                 if (selectedMode == ConfigManager.SortMode.CUSTOM) {
+                    skipFocusRestore = true
+                    dialog.dismiss()
                     onReorderRequested()
+                } else {
+                    dialog.dismiss()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { onDismiss() }
             .show()
-            .setupTvFocus()
+            .setupTvFocus(
+                previousFocus = previousFocus,
+                onDismiss = onDismiss,
+                shouldRestoreFocus = { !skipFocusRestore },
+            )
     }
 
     private fun getSortModeLabel(mode: ConfigManager.SortMode): String = when (mode) {
@@ -43,8 +52,11 @@ class SortOrderDialog(
         ConfigManager.SortMode.CUSTOM -> context.getString(R.string.sort_custom)
     }
 
-    private fun AlertDialog.setupTvFocus(): AlertDialog {
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+    private fun AlertDialog.setupTvFocus(
+        previousFocus: android.view.View?,
+        onDismiss: () -> Unit,
+        shouldRestoreFocus: () -> Boolean = { true },
+    ): AlertDialog {
         listView?.let { lv ->
             lv.setOnFocusChangeListener { _, hasFocus ->
                 for (i in 0 until lv.childCount) {
@@ -58,7 +70,10 @@ class SortOrderDialog(
             }
         }
         setOnDismissListener {
-            previousFocus?.requestFocus()
+            if (shouldRestoreFocus()) {
+                previousFocus?.requestFocus()
+            }
+            onDismiss()
         }
         return this
     }

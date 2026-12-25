@@ -107,6 +107,8 @@
     <string name="dialog_manage_visibility_title">Manage App Visibility</string>
     <string name="visibility_status_visible">Visible in Switcher</string>
     <string name="visibility_status_hidden">Hidden from Switcher</string>
+    <string name="apps_selected_count_fmt">%1$d of %2$d apps selected</string>
+    <string name="select_at_least_one_app">Select at least 1 app</string>
     <string name="deselect_all">Deselect All</string>
     <string name="dialog_select_sort_order">Select App Sort Order</string>
     <string name="dialog_customize_order_title">Customize App Order</string>
