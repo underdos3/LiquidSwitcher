@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clipChildren="false"
@@ -13,6 +14,132 @@
         android:text="@string/pane_switcher_look_title"
         android:textColor="@color/text_primary"
         android:textSize="20sp" />
+
+    <!-- Activity-scoped inline dock preview fallback when KeyInterceptorService is inactive -->
+    <LinearLayout
+        android:id="@+id/inlineDockPreviewCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_settings_card"
+        android:descendantFocusability="blocksDescendants"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvInlinePreviewTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08"
+                android:text="@string/inline_preview_title"
+                android:textAllCaps="true"
+                android:textColor="@color/accent_primary"
+                android:textSize="11sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/tvInlinePreviewHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/inline_preview_hint"
+                android:textColor="@color/text_secondary"
+                android:textSize="11.5sp" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/flInlinePreviewStage"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_inline_preview_stage"
+            android:clipChildren="true"
+            android:clipToPadding="true">
+
+            <View
+                android:id="@+id/vInlinePreviewDim"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:background="#000000" />
+
+            <LinearLayout
+                android:id="@+id/llInlinePreviewDockContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="8dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/llInlinePreviewTooltip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:background="@drawable/bg_dock_tooltip"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvInlinePreviewAppName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/inline_preview_sample_app"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:id="@+id/vInlinePreviewCountdown"
+                        android:layout_width="64dp"
+                        android:layout_height="2dp"
+                        android:layout_marginTop="3dp"
+                        android:background="@drawable/bg_dock_countdown" />
+
+                </LinearLayout>
+
+                <com.baris.tvappswitcher.LiquidDockView
+                    android:id="@+id/flInlinePreviewDockPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:paddingStart="14dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="6dp">
+
+                    <LinearLayout
+                        android:id="@+id/llInlinePreviewIcons"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical|bottom"
+                        android:orientation="horizontal" />
+
+                </com.baris.tvappswitcher.LiquidDockView>
+
+            </LinearLayout>
+
+        </FrameLayout>
+
+    </LinearLayout>
 
     <!-- HUD & Indicator Toggles (Side-by-Side) -->
     <LinearLayout
