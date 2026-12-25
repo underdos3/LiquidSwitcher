@@ -34,14 +34,14 @@ class KeyTesterDialog(
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(32.dp, 24.dp, 32.dp, 16.dp)
+            setPadding(context.dpToPx(32), context.dpToPx(24), context.dpToPx(32), context.dpToPx(16))
         }
 
         val iconBadge = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(56.dp, 56.dp)
+            layoutParams = LinearLayout.LayoutParams(context.dpToPx(56), context.dpToPx(56))
             setBackgroundResource(R.drawable.bg_keycap_badge)
             val icon = ImageView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(28.dp, 28.dp, Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(context.dpToPx(28), context.dpToPx(28), Gravity.CENTER)
                 setImageResource(R.drawable.ic_gamepad)
                 setColorFilter(ContextCompat.getColor(context, R.color.accent_primary))
             }
@@ -54,7 +54,7 @@ class KeyTesterDialog(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                topMargin = 16.dp
+                topMargin = context.dpToPx(16)
             }
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
@@ -71,10 +71,6 @@ class KeyTesterDialog(
             .setCancelable(true)
             .setPositiveButton(R.string.done) { _, _ ->
                 ConfigManager.setListening(context, false)
-            }
-            .setOnDismissListener {
-                ConfigManager.setListening(context, false)
-                onDismiss()
             }
             .setOnKeyListener { _, keyCode, event ->
                 if (isStandardNavKey(keyCode)) {
@@ -93,7 +89,11 @@ class KeyTesterDialog(
             .create()
 
         dialog?.show()
-        dialog?.setupTvFocus()
+        dialog?.setupTvFocus(
+            context = context,
+            onBeforeRestoreFocus = { ConfigManager.setListening(context, false) },
+            onAfterRestoreFocus = onDismiss,
+        )
     }
 
     private fun isStandardNavKey(keyCode: Int): Boolean = when (keyCode) {
@@ -109,17 +109,4 @@ class KeyTesterDialog(
         -> true
         else -> false
     }
-
-    private fun AlertDialog.setupTvFocus(): AlertDialog {
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
-        setOnDismissListener {
-            ConfigManager.setListening(context, false)
-            previousFocus?.requestFocus()
-            onDismiss()
-        }
-        return this
-    }
-
-    private val Int.dp: Int
-        get() = (this * context.resources.displayMetrics.density).toInt()
 }
