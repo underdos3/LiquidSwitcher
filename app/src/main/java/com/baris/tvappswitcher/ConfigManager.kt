@@ -28,6 +28,7 @@ object ConfigManager {
     private const val KEY_SWITCH_DELAY = "switch_delay_seconds"
     private const val KEY_CUSTOM_MAPPINGS = "custom_mappings"
     private const val KEY_ENABLED_PACKAGES = "enabled_packages"
+    private const val KEY_EXCLUDED_KEY_PACKAGES = "excluded_key_packages"
     private const val KEY_IS_LISTENING = "is_listening"
     private const val KEY_LISTENING_TARGET = "listening_target"
     private const val KEY_SORT_MODE = "app_sort_mode"
@@ -59,6 +60,9 @@ object ConfigManager {
     private var cachedCustomMappings: Map<Int, String>? = null
     private var cachedCustomMappingsRaw: String? = null
 
+    private var cachedExcludedKeyPackages: Set<String>? = null
+    private var cachedExcludedKeyPackagesRaw: String? = null
+
     private const val DEFAULT_RECENCY_FLUSH_DELAY_MS = 250L
 
     @VisibleForTesting
@@ -74,6 +78,10 @@ object ConfigManager {
 
     @VisibleForTesting
     internal var customAppOrderDecodeCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var excludedKeyPackagesDecodeCount: Int = 0
         private set
 
     private val recencyWriteExecutor: ScheduledExecutorService =
@@ -102,6 +110,13 @@ object ConfigManager {
                         if (raw != cachedCustomAppOrderRaw) {
                             cachedCustomAppOrder = null
                             cachedCustomAppOrderRaw = null
+                        }
+                    }
+                    KEY_EXCLUDED_KEY_PACKAGES -> {
+                        val raw = sharedPreferences.getString(KEY_EXCLUDED_KEY_PACKAGES, null)
+                        if (raw != cachedExcludedKeyPackagesRaw) {
+                            cachedExcludedKeyPackages = null
+                            cachedExcludedKeyPackagesRaw = null
                         }
                     }
                     KEY_APP_RECENCY -> {
@@ -140,6 +155,8 @@ object ConfigManager {
         cachedAppRecencyRaw = null
         cachedCustomMappings = null
         cachedCustomMappingsRaw = null
+        cachedExcludedKeyPackages = null
+        cachedExcludedKeyPackagesRaw = null
         cacheGeneration++
     }
 
@@ -152,6 +169,7 @@ object ConfigManager {
             customMappingsDecodeCount = 0
             appRecencyDecodeCount = 0
             customAppOrderDecodeCount = 0
+            excludedKeyPackagesDecodeCount = 0
             recencyFlushDelayMs = DEFAULT_RECENCY_FLUSH_DELAY_MS
         }
     }
@@ -492,6 +510,65 @@ object ConfigManager {
         packages: Set<String>,
     ) {
         getPrefs(context).edit().putStringSet(KEY_ENABLED_PACKAGES, packages).apply()
+    }
+
+    fun getExcludedKeyPackages(context: Context): Set<String> {
+        val prefs = getPrefs(context)
+        return synchronized(cacheLock) {
+            getExcludedKeyPackagesLocked(prefs)
+        }
+    }
+
+    private fun getExcludedKeyPackagesLocked(prefs: SharedPreferences): Set<String> {
+        ensureCacheBoundLocked(prefs)
+        val jsonString = prefs.getString(KEY_EXCLUDED_KEY_PACKAGES, null)
+        val cached = cachedExcludedKeyPackages
+        if (cached != null && jsonString == cachedExcludedKeyPackagesRaw) {
+            return cached
+        }
+        val decoded =
+            if (jsonString == null) {
+                emptySet()
+            } else {
+                excludedKeyPackagesDecodeCount++
+                try {
+                    Collections.unmodifiableSet(LinkedHashSet(json.decodeFromString<List<String>>(jsonString)))
+                } catch (e: Exception) {
+                    emptySet()
+                }
+            }
+        cachedExcludedKeyPackages = decoded
+        cachedExcludedKeyPackagesRaw = jsonString
+        return decoded
+    }
+
+    fun setExcludedKeyPackages(
+        context: Context,
+        packages: Set<String>,
+    ) {
+        val prefs = getPrefs(context)
+        val cleaned = LinkedHashSet<String>(packages.size)
+        for (pkg in packages) {
+            if (pkg.isNotBlank()) {
+                cleaned.add(pkg)
+            }
+        }
+        val snapshot = Collections.unmodifiableSet(cleaned)
+        val encoded = json.encodeToString(cleaned.toList())
+        synchronized(cacheLock) {
+            ensureCacheBoundLocked(prefs)
+            cachedExcludedKeyPackages = snapshot
+            cachedExcludedKeyPackagesRaw = encoded
+            prefs.edit().putString(KEY_EXCLUDED_KEY_PACKAGES, encoded).apply()
+        }
+    }
+
+    fun isPackageKeyExcluded(
+        context: Context,
+        packageName: String?,
+    ): Boolean {
+        if (packageName.isNullOrBlank()) return false
+        return getExcludedKeyPackages(context).contains(packageName)
     }
 
     fun setListening(
