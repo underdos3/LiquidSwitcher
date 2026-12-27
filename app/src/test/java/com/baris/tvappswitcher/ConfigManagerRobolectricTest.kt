@@ -274,4 +274,78 @@ class ConfigManagerRobolectricTest {
 
         assertTrue("Unexpected concurrency errors: $errors", errors.isEmpty())
     }
+
+    @Test
+    fun testExcludedKeyPackagesCachePersistenceInvalidationAndLookup() {
+        ConfigManager.clearCacheForTesting()
+
+        // Default is empty and null/blank lookups are safe
+        assertTrue(ConfigManager.getExcludedKeyPackages(context).isEmpty())
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, null))
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, ""))
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.livetv.iptv"))
+        assertEquals(0, ConfigManager.excludedKeyPackagesDecodeCount)
+
+        // Write-through updates cache immediately without JSON decode
+        val initialExcluded = setOf("com.livetv.iptv", "com.retro.game")
+        ConfigManager.setExcludedKeyPackages(context, initialExcluded)
+        assertEquals(initialExcluded, ConfigManager.getExcludedKeyPackages(context))
+        assertTrue(ConfigManager.isPackageKeyExcluded(context, "com.livetv.iptv"))
+        assertTrue(ConfigManager.isPackageKeyExcluded(context, "com.retro.game"))
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.netflix.ninja"))
+        assertEquals(0, ConfigManager.excludedKeyPackagesDecodeCount)
+
+        // Cold read after cache clear decodes once; subsequent hot-path lookups hit cache
+        ConfigManager.clearCacheForTesting()
+        assertEquals(initialExcluded, ConfigManager.getExcludedKeyPackages(context))
+        assertEquals(1, ConfigManager.excludedKeyPackagesDecodeCount)
+        repeat(50) {
+            assertTrue(ConfigManager.isPackageKeyExcluded(context, "com.livetv.iptv"))
+            assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.netflix.ninja"))
+        }
+        assertEquals(1, ConfigManager.excludedKeyPackagesDecodeCount)
+
+        // External SharedPreferences write invalidates cache and triggers reload
+        ConfigManager
+            .getPrefs(context)
+            .edit()
+            .putString("excluded_key_packages", """["com.plexapp.android"]""")
+            .commit()
+        assertTrue(ConfigManager.isPackageKeyExcluded(context, "com.plexapp.android"))
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.livetv.iptv"))
+        assertEquals(2, ConfigManager.excludedKeyPackagesDecodeCount)
+
+        // Direct SharedPreferences clear invalidates cache
+        ConfigManager.getPrefs(context).edit().clear().commit()
+        assertTrue(ConfigManager.getExcludedKeyPackages(context).isEmpty())
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.plexapp.android"))
+
+        // Corrupted JSON falls back safely to emptySet
+        ConfigManager
+            .getPrefs(context)
+            .edit()
+            .putString("excluded_key_packages", "not-valid-json")
+            .commit()
+        assertTrue(ConfigManager.getExcludedKeyPackages(context).isEmpty())
+    }
+
+    @Test
+    fun testExcludedKeyPackagesIndependentFromEnabledPackages() {
+        ConfigManager.clearCacheForTesting()
+        val enabledDockApps = setOf("com.livetv.iptv", "com.netflix.ninja")
+        val excludedKeyApps = setOf("com.livetv.iptv")
+
+        ConfigManager.setEnabledPackages(context, enabledDockApps)
+        ConfigManager.setExcludedKeyPackages(context, excludedKeyApps)
+
+        assertEquals(enabledDockApps, ConfigManager.getEnabledPackages(context))
+        assertEquals(excludedKeyApps, ConfigManager.getExcludedKeyPackages(context))
+        assertTrue(ConfigManager.isPackageKeyExcluded(context, "com.livetv.iptv"))
+        assertFalse(ConfigManager.isPackageKeyExcluded(context, "com.netflix.ninja"))
+
+        // Clearing excluded key packages does not touch dock visibility
+        ConfigManager.setExcludedKeyPackages(context, emptySet())
+        assertEquals(enabledDockApps, ConfigManager.getEnabledPackages(context))
+        assertTrue(ConfigManager.getExcludedKeyPackages(context).isEmpty())
+    }
 }

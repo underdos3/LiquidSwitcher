@@ -40,6 +40,11 @@
     <string name="label_app_sort_order">Uygulama Sıralaması</string>
     <string name="label_visible_apps">Görünür Uygulamalar</string>
     <string name="visible_apps_count_fmt">%1$d / %2$d görünür</string>
+    <string name="label_excluded_apps">Hariç Tutulan Uygulamalar</string>
+    <string name="desc_excluded_apps">Kumanda tuşlarını doğrudan uygulamaya ilet</string>
+    <string name="excluded_apps_none">Hariç tutulan yok</string>
+    <string name="excluded_apps_count_one">1 hariç tutulan</string>
+    <string name="excluded_apps_count_fmt">%1$d hariç tutulan</string>
     <string name="label_custom_order">Özel Uygulama Sırası</string>
     <string name="desc_custom_order">El ile Sıralama</string>
     <string name="label_single_key_mode">Tek Tuşla Kumanda Modu</string>
@@ -85,6 +90,12 @@
     <string name="dialog_manage_visibility_title">Uygulama Görünürlüğünü Yönet</string>
     <string name="visibility_status_visible">Değiştiricide Görünür</string>
     <string name="visibility_status_hidden">Değiştiricide Gizli</string>
+    <string name="dialog_excluded_apps_title">Hariç Tutulan Uygulamalar</string>
+    <string name="exclusion_status_excluded">Tuşlar Doğrudan İletilir</string>
+    <string name="exclusion_status_active">Değiştirici Etkin</string>
+    <string name="excluded_apps_summary_none">Hariç tutulan yok</string>
+    <string name="excluded_apps_summary_one">1 uygulama hariç tutuldu</string>
+    <string name="excluded_apps_summary_fmt">%1$d uygulama hariç tutuldu</string>
     <string name="apps_selected_count_fmt">%1$d / %2$d uygulama seçili</string>
     <string name="select_at_least_one_app">En az 1 uygulama seçin</string>
     <string name="deselect_all">Tümünü Kaldır</string>

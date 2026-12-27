@@ -37,6 +37,7 @@ import com.baris.tvappswitcher.dialogs.AdbSetupDialog
 import com.baris.tvappswitcher.dialogs.AppSelectionDialog
 import com.baris.tvappswitcher.dialogs.AppVisibilityDialog
 import com.baris.tvappswitcher.dialogs.DelaySelectionDialog
+import com.baris.tvappswitcher.dialogs.ExcludedAppsDialog
 import com.baris.tvappswitcher.dialogs.KeyCaptureDialog
 import com.baris.tvappswitcher.dialogs.KeyTesterDialog
 import com.baris.tvappswitcher.dialogs.ReorderAppsDialog
@@ -62,7 +63,7 @@ class MainActivity : AppCompatActivity() {
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
             updateAppsPane()
-            if (binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
+            if (activeTab == TAB_SWITCHER_LOOK && binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
                 updateInlineDockPreview()
             }
         }
@@ -222,6 +223,11 @@ class MainActivity : AppCompatActivity() {
             )
 
             paneApps.rowVisibleApps.configure(R.drawable.ic_apps_grid, R.string.label_visible_apps)
+            paneApps.rowExcludedApps.configure(
+                R.drawable.ic_block,
+                R.string.label_excluded_apps,
+                R.string.desc_excluded_apps,
+            )
             paneApps.rowSortOrder.configure(R.drawable.ic_sort, R.string.label_app_sort_order)
             paneApps.rowCustomOrder.configure(
                 R.drawable.ic_reorder,
@@ -332,6 +338,10 @@ class MainActivity : AppCompatActivity() {
 
             paneApps.rowVisibleApps.root.setOnClickListener {
                 AppVisibilityDialog(this@MainActivity) { updateUi() }.show()
+            }
+
+            paneApps.rowExcludedApps.root.setOnClickListener {
+                ExcludedAppsDialog(this@MainActivity) { updateUi() }.show()
             }
 
             paneApps.rowSortOrder.root.setOnClickListener {
@@ -480,6 +490,9 @@ class MainActivity : AppCompatActivity() {
         tabButtons.forEachIndexed { i, button -> button.isSelected = i == activeTab }
         paneRoots.forEachIndexed { i, pane ->
             pane.visibility = if (i == activeTab) View.VISIBLE else View.GONE
+        }
+        if (activeTab == TAB_SWITCHER_LOOK) {
+            updateInlineDockPreviewVisibility()
         }
     }
 
@@ -830,6 +843,15 @@ class MainActivity : AppCompatActivity() {
                 allApps.size
             }
             rowVisibleApps.rowValue.text = getString(R.string.visible_apps_count_fmt, visibleCount, allApps.size)
+
+            val excludedPackages = ConfigManager.getExcludedKeyPackages(this@MainActivity)
+            val excludedCount = allApps.count { excludedPackages.contains(it.packageName) }
+            rowExcludedApps.rowValue.text =
+                when (excludedCount) {
+                    0 -> getString(R.string.excluded_apps_none)
+                    1 -> getString(R.string.excluded_apps_count_one)
+                    else -> getString(R.string.excluded_apps_count_fmt, excludedCount)
+                }
             updateAppsInlinePreview()
         }
     }
@@ -958,7 +980,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateInlineDockPreviewVisibility() {
         if (KeyInterceptorService.instance == null) {
-            updateInlineDockPreview()
+            if (activeTab == TAB_SWITCHER_LOOK) {
+                updateInlineDockPreview()
+            }
         } else {
             binding.paneDockSizing.inlineDockPreviewCard.visibility = View.GONE
         }
@@ -987,11 +1011,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             // Tooltip (app name + countdown bar)
-            val apps = if (AppRepository.hasCachedApps()) {
-                AppRepository.getFilteredAndSortedApps(this@MainActivity)
-            } else {
-                emptyList()
-            }
+            val apps = AppRepository.getCachedFilteredAndSortedApps(this@MainActivity)
             val previewApps = apps.take(5)
             val selectedIndex = if (previewApps.isNotEmpty()) previewApps.size / 2 else 1
             tvInlinePreviewAppName.text =
@@ -1048,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 val app = previewApps.getOrNull(i)
                 if (app != null) {
-                    setImageDrawable(AppRepository.getAppIcon(this@MainActivity, app))
+                    AppRepository.bindAppIcon(this, app)
                 } else {
                     setImageResource(R.drawable.ic_launcher)
                 }
