@@ -40,9 +40,10 @@ class SortOrderDialog(
             .setNegativeButton(R.string.cancel, null)
             .show()
             .setupTvFocus(
+                context = context,
                 previousFocus = previousFocus,
-                onDismiss = onDismiss,
                 shouldRestoreFocus = { !skipFocusRestore },
+                onAfterRestoreFocus = onDismiss,
             )
     }
 
@@ -50,31 +51,5 @@ class SortOrderDialog(
         ConfigManager.SortMode.NAME -> context.getString(R.string.sort_alphabetical)
         ConfigManager.SortMode.RECENCY -> context.getString(R.string.sort_recency)
         ConfigManager.SortMode.CUSTOM -> context.getString(R.string.sort_custom)
-    }
-
-    private fun AlertDialog.setupTvFocus(
-        previousFocus: android.view.View?,
-        onDismiss: () -> Unit,
-        shouldRestoreFocus: () -> Boolean = { true },
-    ): AlertDialog {
-        listView?.let { lv ->
-            lv.setOnFocusChangeListener { _, hasFocus ->
-                for (i in 0 until lv.childCount) {
-                    val child = lv.getChildAt(i)
-                    if (!hasFocus) {
-                        child.isSelected = false
-                    } else if (i == lv.selectedItemPosition - lv.firstVisiblePosition) {
-                        child.isSelected = true
-                    }
-                }
-            }
-        }
-        setOnDismissListener {
-            if (shouldRestoreFocus()) {
-                previousFocus?.requestFocus()
-            }
-            onDismiss()
-        }
-        return this
     }
 }

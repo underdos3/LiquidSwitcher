@@ -37,29 +37,10 @@ class DelaySelectionDialog(
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
-            .setupTvFocus(previousFocus, onDismiss)
-    }
-
-    private fun AlertDialog.setupTvFocus(
-        previousFocus: android.view.View?,
-        onDismiss: () -> Unit,
-    ): AlertDialog {
-        listView?.let { lv ->
-            lv.setOnFocusChangeListener { _, hasFocus ->
-                for (i in 0 until lv.childCount) {
-                    val child = lv.getChildAt(i)
-                    if (!hasFocus) {
-                        child.isSelected = false
-                    } else if (i == lv.selectedItemPosition - lv.firstVisiblePosition) {
-                        child.isSelected = true
-                    }
-                }
-            }
-        }
-        setOnDismissListener {
-            previousFocus?.requestFocus()
-            onDismiss()
-        }
-        return this
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                onAfterRestoreFocus = onDismiss,
+            )
     }
 }

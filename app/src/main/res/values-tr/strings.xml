@@ -105,6 +105,8 @@
     <string name="reorder_instructions">Bir uygulamayı seçip OK ile tutun, ardından Yukarı/Aşağı tuşlarıyla sırasını değiştirin.</string>
 
     <!-- Toasts & Feedback -->
+    <string name="no_apps_found">Uygulama bulunamadı</string>
+    <string name="no_apps_to_reorder">Yeniden sıralanacak uygulama bulunamadı</string>
     <string name="apps_saved_visible_toast">Kaydedildi: %1$d uygulama görünür</string>
     <string name="key_next_set_toast">Sonraki Tuş: %1$s</string>
     <string name="key_prev_set_toast">Önceki Tuş: %1$s</string>
