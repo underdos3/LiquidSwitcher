@@ -6,7 +6,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.os.Looper
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -129,6 +131,7 @@ class AppRepositoryColdStartBenchmarkTest {
         val activity = controller.get()
 
         assertTrue("Background scan should have started during onCreate()", scanStarted.await(5, TimeUnit.SECONDS))
+        assertFalse("Cold start must return before background scan completes", AppRepository.hasCachedApps())
         assertEquals("Cold start must run zero synchronous scans on main thread", 0, AppRepository.mainThreadScanCount.get())
         assertEquals("Preview must not be built before initial scan completes", 0, activity.inlinePreviewRebuildCount)
 
@@ -149,6 +152,53 @@ class AppRepositoryColdStartBenchmarkTest {
         controller.pause().resume()
         ShadowLooper.idleMainLooper()
         assertEquals("Unchanged app list on subsequent onResume must skip preview rebuild", 1, activity.inlinePreviewRebuildCount)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun switcherLookInlineDockPreviewRendersPlaceholdersWithoutBlockingThenUpdatesOnScanCompletion() {
+        populateInstalledPackages(
+            leanbackCount = 5,
+            standardCount = 0,
+            oemExcludedCount = 0,
+        )
+
+        val scanStarted = CountDownLatch(1)
+        val allowScanToProceed = CountDownLatch(1)
+        AppRepository.onBeforeScanForTesting = {
+            scanStarted.countDown()
+            allowScanToProceed.await(5, TimeUnit.SECONDS)
+        }
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
+        val activity = controller.get()
+
+        assertTrue("Background scan should have started during onCreate()", scanStarted.await(5, TimeUnit.SECONDS))
+        assertFalse("Cold start must return before background scan completes", AppRepository.hasCachedApps())
+
+        // Open Switcher Look tab while background scan is still in flight
+        activity.findViewById<View>(R.id.tabSwitcherLook).performClick()
+
+        val previewCard = activity.findViewById<View>(R.id.inlineDockPreviewCard)
+        val previewIcons = activity.findViewById<LinearLayout>(R.id.llInlinePreviewIcons)
+        val previewAppName = activity.findViewById<TextView>(R.id.tvInlinePreviewAppName)
+
+        assertFalse("Opening Switcher Look tab must not block on background scan", AppRepository.hasCachedApps())
+        assertEquals(View.VISIBLE, previewCard.visibility)
+        assertEquals(3, previewIcons.childCount)
+        assertEquals(activity.getString(R.string.inline_preview_sample_app), previewAppName.text.toString())
+
+        // Release background scan and drain main looper
+        allowScanToProceed.countDown()
+        AppRepository.awaitInFlightScanForTesting()
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("Background scan should have populated cache", AppRepository.hasCachedApps())
+        val expectedPreviewApps = AppRepository.getCachedFilteredAndSortedApps(activity).take(5)
+        assertEquals(5, expectedPreviewApps.size)
+        assertEquals(5, previewIcons.childCount)
+        assertEquals(expectedPreviewApps[2].name, previewAppName.text.toString())
 
         controller.destroy()
     }
