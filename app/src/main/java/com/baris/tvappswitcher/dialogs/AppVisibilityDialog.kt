@@ -35,13 +35,13 @@ class AppVisibilityDialog(
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColor(R.color.surface_card))
-            setPadding(16.dp, 12.dp, 16.dp, 8.dp)
+            setPadding(context.dpToPx(16), context.dpToPx(12), context.dpToPx(16), context.dpToPx(8))
         }
 
         val headerLayout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8.dp, 4.dp, 8.dp, 12.dp)
+            setPadding(context.dpToPx(8), context.dpToPx(4), context.dpToPx(8), context.dpToPx(12))
         }
 
         val tvSummary = TextView(context).apply {
@@ -61,7 +61,7 @@ class AppVisibilityDialog(
             textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundResource(R.drawable.selector_tv_btn_bg)
-            setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+            setPadding(context.dpToPx(20), context.dpToPx(8), context.dpToPx(20), context.dpToPx(8))
             isFocusable = true
             isClickable = true
         }
@@ -71,11 +71,11 @@ class AppVisibilityDialog(
             textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundResource(R.drawable.selector_tv_btn_bg)
-            setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+            setPadding(context.dpToPx(20), context.dpToPx(8), context.dpToPx(20), context.dpToPx(8))
             isFocusable = true
             isClickable = true
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.marginStart = 12.dp
+            lp.marginStart = context.dpToPx(12)
             layoutParams = lp
         }
 
@@ -86,7 +86,7 @@ class AppVisibilityDialog(
 
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
-            setPadding(4.dp, 4.dp, 4.dp, 4.dp)
+            setPadding(context.dpToPx(4), context.dpToPx(4), context.dpToPx(4), context.dpToPx(4))
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (context.resources.displayMetrics.heightPixels * 0.55).toInt(),
@@ -136,32 +136,10 @@ class AppVisibilityDialog(
             .show()
 
         updateSummary()
-        dialog?.setupTvFocus(previousFocus, onDismiss)
+        dialog?.setupTvFocus(
+            context = context,
+            previousFocus = previousFocus,
+            onAfterRestoreFocus = onDismiss,
+        )
     }
-
-    private fun AlertDialog.setupTvFocus(
-        previousFocus: android.view.View?,
-        onDismiss: () -> Unit,
-    ): AlertDialog {
-        listView?.let { lv ->
-            lv.setOnFocusChangeListener { _, hasFocus ->
-                for (i in 0 until lv.childCount) {
-                    val child = lv.getChildAt(i)
-                    if (!hasFocus) {
-                        child.isSelected = false
-                    } else if (i == lv.selectedItemPosition - lv.firstVisiblePosition) {
-                        child.isSelected = true
-                    }
-                }
-            }
-        }
-        setOnDismissListener {
-            previousFocus?.requestFocus()
-            onDismiss()
-        }
-        return this
-    }
-
-    private val Int.dp: Int
-        get() = (this * context.resources.displayMetrics.density).toInt()
 }

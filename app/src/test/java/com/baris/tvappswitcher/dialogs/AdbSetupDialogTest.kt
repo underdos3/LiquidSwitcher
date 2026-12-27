@@ -81,44 +81,24 @@ class AdbSetupDialogTest {
     }
 
     @Test
-    fun buildAdbCommandsMergesServicesAndIncludesBatteryWhitelist() {
-        val otherService = "com.spocky.projengmenu/.services.ProjectivyAccessibilityService"
-        Settings.Secure.putString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            otherService,
-        )
-
+    fun buildAdbCommandsUsesSafeEnableCommandAndIncludesBatteryWhitelist() {
         val (cmd1, cmd2, cmd3) = AdbSetupDialog.buildAdbCommands(context)
 
-        assertEquals(
-            "adb shell settings put secure enabled_accessibility_services $otherService:com.baris.tvappswitcher/com.baris.tvappswitcher.KeyInterceptorService",
-            cmd1,
-        )
+        assertEquals(AdbSetupDialog.buildEnableServiceCommand(), cmd1)
         assertEquals("adb shell settings put secure accessibility_enabled 1", cmd2)
         assertEquals("adb shell dumpsys deviceidle whitelist +com.baris.tvappswitcher", cmd3)
     }
 
     @Test
-    fun showDisplaysMergedCommandsAndBatteryWhitelistInDialog() {
+    fun showDisplaysSafeEnableCommandAndBatteryWhitelistInDialog() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val otherService = "com.spocky.projengmenu/.services.ProjectivyAccessibilityService"
-        Settings.Secure.putString(
-            activity.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            otherService,
-        )
 
         AdbSetupDialog(activity) {}.show()
 
         val dialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
         assertNotNull(dialog)
         val message = dialog.findViewById<TextView>(android.R.id.message)?.text?.toString().orEmpty()
-        assertTrue(
-            message.contains(
-                "adb shell settings put secure enabled_accessibility_services $otherService:com.baris.tvappswitcher/com.baris.tvappswitcher.KeyInterceptorService",
-            ),
-        )
+        assertTrue(message.contains(AdbSetupDialog.buildEnableServiceCommand()))
         assertTrue(message.contains("adb shell settings put secure accessibility_enabled 1"))
         assertTrue(message.contains("adb shell dumpsys deviceidle whitelist +com.baris.tvappswitcher"))
     }

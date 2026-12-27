@@ -240,7 +240,6 @@ class ServiceHealthAndBatteryTest {
         assertEquals(3, attempted.size)
         assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, attempted[0].action)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, attempted[1].action)
-        assertEquals("com.android.tv.settings", attempted[2].component?.packageName)
-        assertEquals("com.android.tv.settings.MainSettings", attempted[2].component?.className)
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, attempted[2].action)
     }
 }
