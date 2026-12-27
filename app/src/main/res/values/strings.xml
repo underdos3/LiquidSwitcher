@@ -115,8 +115,6 @@
     <string name="no_apps_found">No apps found</string>
     <string name="no_apps_to_reorder">No apps found to reorder</string>
     <string name="apps_saved_visible_toast">Saved: %1$d apps visible</string>
-    <string name="no_apps_found">No apps found</string>
-    <string name="no_apps_to_reorder">No apps found to reorder</string>
     <string name="key_next_set_toast">Next Key set to: %1$s</string>
     <string name="key_prev_set_toast">Previous Key set to: %1$s</string>
     <string name="key_mapped_toast">Mapped %1$s to %2$s</string>
