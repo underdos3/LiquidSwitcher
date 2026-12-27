@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatButton
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -24,6 +25,7 @@ class AppVisibilityDialog(
     fun show() {
         val allApps = AppRepository.getAllApps(context).sortedBy { it.name.lowercase() }
         if (allApps.isEmpty()) {
+            Toast.makeText(context, R.string.no_apps_found, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -46,7 +48,12 @@ class AppVisibilityDialog(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
             textSize = 14f
             setTextColor(context.getColor(R.color.accent_primary))
-            text = context.getString(R.string.apps_saved_visible_toast, currentEnabled.size)
+            text =
+                if (currentEnabled.isNotEmpty()) {
+                    context.getString(R.string.apps_selected_count_fmt, currentEnabled.size, allApps.size)
+                } else {
+                    context.getString(R.string.select_at_least_one_app)
+                }
         }
 
         val btnSelectAll = AppCompatButton(context).apply {
@@ -89,7 +96,14 @@ class AppVisibilityDialog(
 
         lateinit var adapter: AppVisibilityAdapter
         fun updateSummary() {
-            tvSummary.text = context.getString(R.string.apps_saved_visible_toast, currentEnabled.size)
+            val hasSelection = currentEnabled.isNotEmpty()
+            tvSummary.text =
+                if (hasSelection) {
+                    context.getString(R.string.apps_selected_count_fmt, currentEnabled.size, allApps.size)
+                } else {
+                    context.getString(R.string.select_at_least_one_app)
+                }
+            dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = hasSelection
         }
 
         adapter = AppVisibilityAdapter(
@@ -103,23 +117,32 @@ class AppVisibilityDialog(
         btnSelectAll.setOnClickListener { adapter.selectAll() }
         btnDeselectAll.setOnClickListener { adapter.deselectAll() }
 
+        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+
         dialog = AlertDialog.Builder(context)
             .setTitle(R.string.dialog_manage_visibility_title)
             .setView(container)
             .setPositiveButton(R.string.save) { _, _ ->
+                if (currentEnabled.isEmpty()) return@setPositiveButton
                 ConfigManager.setEnabledPackages(context, currentEnabled)
                 AppRepository.refreshAppsAsync(context)
-                onDismiss()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.apps_saved_visible_toast, currentEnabled.size),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { onDismiss() }
             .show()
 
-        dialog?.setupTvFocus()
+        updateSummary()
+        dialog?.setupTvFocus(previousFocus, onDismiss)
     }
 
-    private fun AlertDialog.setupTvFocus(): AlertDialog {
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+    private fun AlertDialog.setupTvFocus(
+        previousFocus: android.view.View?,
+        onDismiss: () -> Unit,
+    ): AlertDialog {
         listView?.let { lv ->
             lv.setOnFocusChangeListener { _, hasFocus ->
                 for (i in 0 until lv.childCount) {
@@ -134,6 +157,7 @@ class AppVisibilityDialog(
         }
         setOnDismissListener {
             previousFocus?.requestFocus()
+            onDismiss()
         }
         return this
     }
