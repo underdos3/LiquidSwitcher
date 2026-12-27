@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
             updateAppsPane()
-            if (binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
+            if (activeTab == TAB_SWITCHER_LOOK && binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
                 updateInlineDockPreview()
             }
         }
@@ -496,6 +496,9 @@ class MainActivity : AppCompatActivity() {
         tabButtons.forEachIndexed { i, button -> button.isSelected = i == activeTab }
         paneRoots.forEachIndexed { i, pane ->
             pane.visibility = if (i == activeTab) View.VISIBLE else View.GONE
+        }
+        if (activeTab == TAB_SWITCHER_LOOK) {
+            updateInlineDockPreviewVisibility()
         }
     }
 
@@ -974,7 +977,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateInlineDockPreviewVisibility() {
         if (KeyInterceptorService.instance == null) {
-            updateInlineDockPreview()
+            if (activeTab == TAB_SWITCHER_LOOK) {
+                updateInlineDockPreview()
+            }
         } else {
             binding.paneDockSizing.inlineDockPreviewCard.visibility = View.GONE
         }
@@ -1003,7 +1008,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             // Tooltip (app name + countdown bar)
-            val apps = AppRepository.getFilteredAndSortedApps(this@MainActivity)
+            val apps = AppRepository.getCachedFilteredAndSortedApps(this@MainActivity)
             val previewApps = apps.take(5)
             val selectedIndex = if (previewApps.isNotEmpty()) previewApps.size / 2 else 1
             tvInlinePreviewAppName.text =
