@@ -17,10 +17,16 @@
     <string name="service_active_title">Service Active</string>
     <string name="service_active_message">Liquid Switcher Service is currently active and monitoring remote keys.\n\nDo you want to open TV Settings?</string>
     <string name="dialog_enable_service_title">Enable Accessibility Service</string>
-    <string name="dialog_enable_service_msg">To enable background remote switching on your TV:\n\n1. Click \'OPEN SETTINGS\' below.\n2. In the right panel, select \'Device Preferences\'.\n3. Scroll down and click \'Accessibility\'.\n4. Select \'Liquid Switcher Service\' and turn it ON.</string>
+    <string name="dialog_enable_service_msg">To enable background remote switching on your TV:\n\n1. Click \'Open Settings\' below to open Accessibility directly.\n2. If TV Settings opens at the top menu instead:\n   • Google TV / Android TV 12–14: Settings → System → Accessibility\n   • Android TV 9–11: Settings → Device Preferences → Accessibility\n3. Select \'Liquid Switcher Service\' and turn it ON.</string>
     <string name="accessibility_service_enabled_toast">Accessibility Service Enabled Successfully!</string>
-    <string name="open_accessibility_manual_toast">Please open TV Settings -> Device Preferences -> Accessibility manually.</string>
+    <string name="open_accessibility_manual_toast">Open TV Settings: System → Accessibility (Google TV / Android TV 12–14) or Device Preferences → Accessibility (Android TV 9–11).</string>
     <string name="accessibility_service_running">Monitoring remote keys for app switching</string>
+    <string name="setup_banner_title">Accessibility Service Required</string>
+    <string name="setup_banner_subtitle">Enable Liquid Switcher Service so remote buttons can open the app switcher.</string>
+    <string name="setup_banner_action">Enable Service</string>
+    <string name="inline_preview_title">IN-APP DOCK PREVIEW</string>
+    <string name="inline_preview_hint">Enable Accessibility Service for live system-wide overlays</string>
+    <string name="inline_preview_sample_app">Liquid Switcher</string>
 
     <!-- Settings Navigation Tabs & Pane Titles -->
     <string name="settings_rail_label">Settings</string>
