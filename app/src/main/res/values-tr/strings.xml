@@ -25,15 +25,10 @@
     <string name="settings_rail_label">Ayarlar</string>
     <string name="tab_switching">Geçiş</string>
     <string name="tab_apps">Uygulamalar</string>
-    <string name="tab_dock_sizing">Dock Boyutu</string>
-    <string name="tab_dock_appearance">Dock Görünümü</string>
     <string name="tab_switcher_look">Geçiş Görünümü</string>
     <string name="tab_shortcuts">Kısayollar</string>
     <string name="pane_apps_title">Uygulama Yönetimi</string>
-    <string name="pane_dock_appearance_title">Dock Görünümü</string>
     <string name="pane_switcher_look_title">Geçiş Görünümü ve Tasarım</string>
-    <string name="section_geometry_glass">Boyut ve Cam Efekti</string>
-    <string name="section_hud_indicators">Başlık ve Göstergeler</string>
     <string name="label_current_dock_sequence">MEVCUT GEÇİŞ SIRASI</string>
     <string name="shortcuts_mapped_label">Atanmış Kısayollar</string>
 
@@ -41,30 +36,19 @@
     <string name="section_switching_timing">Kumanda Geçiş ve Zamanlama Ayarları</string>
     <string name="label_switch_next">Sonraki Uygulamaya Geç</string>
     <string name="label_switch_prev">Önceki Uygulamaya Geç</string>
-    <string name="btn_change_key">Tuşu Değiştir</string>
     <string name="label_countdown_delay">Otomatik Geçiş Geri Sayımı</string>
-    <string name="btn_change_delay">Gecikmeyi Değiştir</string>
     <string name="label_app_sort_order">Uygulama Sıralaması</string>
-    <string name="btn_change">Değiştir</string>
-    <string name="btn_reorder">Sırala</string>
-    <string name="btn_hide_apps">Gizle</string>
     <string name="label_visible_apps">Görünür Uygulamalar</string>
-    <string name="btn_manage">Yönet</string>
     <string name="visible_apps_count_fmt">%1$d / %2$d görünür</string>
     <string name="label_custom_order">Özel Uygulama Sırası</string>
     <string name="desc_custom_order">El ile Sıralama</string>
     <string name="label_single_key_mode">Tek Tuşla Kumanda Modu</string>
-    <string name="single_key_enabled">Etkin (Tek Tuşla Döngü)</string>
-    <string name="single_key_disabled">Devre Dışı (2 Tuş: CH+/CH-)</string>
     <string name="label_audio_cues">Kumanda Ses Efektleri</string>
-    <string name="audio_cues_on">Ses Efektleri: AÇIK</string>
-    <string name="audio_cues_off">Ses Efektleri: KAPALI</string>
 
     <!-- Accessibility Service Description -->
     <string name="accessibility_service_desc">Liquid Switcher\'ın kumandadaki belirlenen tuşları (CH+/CH- veya renkli tuşlar) algılayarak dock geçiş çubuğunu açmasını ve uygulamalar arasında geçiş yapmasını sağlar.</string>
 
     <!-- Section 2: Dock Customization -->
-    <string name="section_dock_customization">Dock Özelleştirme</string>
     <string name="label_dock_size">Dock Boyutu</string>
     <string name="label_dock_transparency">Saydamlık</string>
     <string name="label_dock_margin">Alt Boşluk</string>
@@ -75,8 +59,6 @@
     <string name="desc_show_countdown">Dock üzerinde süre çubuğu</string>
     <string name="single_key_subtitle">Uygulamaları tek bir kumanda tuşuyla sırayla geçin</string>
     <string name="audio_cues_subtitle">Her geçiş adımında hafif ses efekti çal</string>
-    <string name="btn_change_delay_fmt">Değiştir (%1$s)</string>
-    <string name="btn_visible_count_fmt">Görünür (%1$d/%2$d)</string>
     <string name="btn_show_adb_command">ADB Komutunu Göster</string>
     <string name="adb_setup_title">ADB ile 1-Tık Hızlı Kurulum</string>
     <string name="adb_setup_msg">TV menülerinde kaybolmak istemiyorsanız bilgisayarınızdan ADB ile şu iki komutu çalıştırabilirsiniz:\n\n1. Servisi Etkinleştir:\n%1$s\n\n2. Erişilebilirliği Aç:\n%2$s</string>
@@ -94,9 +76,6 @@
     <string name="dialog_test_key_detected">Algılanan Tuş: %1$s\nTuş Kodu: %2$d\n\nDurum: Kısayol ve geçiş için destekleniyor!</string>
 
     <!-- Section 4: Instructions -->
-
-    <!-- Section 5: About Card -->
-    <string name="section_about">Liquid Switcher Hakkında</string>
 
     <!-- Dialogs & Prompts -->
     <string name="dialog_title_next_key">\'Sonraki Geçiş\' için Kumanda Tuşuna Basın</string>
@@ -118,33 +97,17 @@
     <string name="sort_alphabetical">Alfabetik (A - Z)</string>
     <string name="sort_recency">Son Kullanılanlar (En Yeni İlk)</string>
     <string name="sort_custom">Özel Sıralama</string>
-    <string name="move_to_top">⏫ En Başa Taşı</string>
-    <string name="move_up">▲ Yukarı Taşı</string>
-    <string name="move_down">▼ Aşağı Taşı</string>
-    <string name="move_to_bottom">⏬ En Alta Taşı</string>
     <string name="reset_to_az">A-Z Sıfırla</string>
     <string name="reorder_hint_focus">Taşımak için OK\'a basın</string>
     <string name="reorder_hint_grabbed">▲/▼ Taşı · Bırakmak için OK</string>
     <string name="reorder_instructions">Bir uygulamayı seçip OK ile tutun, ardından Yukarı/Aşağı tuşlarıyla sırasını değiştirin.</string>
 
     <!-- Toasts & Feedback -->
-    <string name="order_reset_toast">Sıralama Alfabetik (A-Z) olarak sıfırlandı</string>
     <string name="apps_saved_visible_toast">Kaydedildi: %1$d uygulama görünür</string>
-    <string name="all_apps_visible_toast">Tüm uygulamalar görünür yapıldı</string>
-    <string name="no_apps_found">Uygulama bulunamadı</string>
-    <string name="no_apps_to_reorder">Yeniden sıralanacak uygulama bulunamadı</string>
     <string name="key_next_set_toast">Sonraki Tuş: %1$s</string>
     <string name="key_prev_set_toast">Önceki Tuş: %1$s</string>
     <string name="key_mapped_toast">%1$s tuşu %2$s uygulamasına atandı</string>
-    <string name="sort_order_set_toast">Sıralama modu ayarlandı: %1$s</string>
-    <string name="countdown_set_toast">Geçiş geri sayımı ayarlandı: %1$s</string>
 
-    <!-- Legacy / compatibility -->
-    <string name="service_not_enabled">Erişilebilirlik Servisi KAPALI. Açmak için tıklayın.</string>
-    <string name="service_enabled">Erişilebilirlik Servisi AÇIK.</string>
-    <string name="add_mapping">Tuş Kısayolu Ekle</string>
-    <string name="press_key_msg">Şimdi kumandanızdan bir tuşa basın...</string>
-    <string name="invalid_key">Geçersiz Tuş. Yön veya sistem tuşlarını atayamazsınız.</string>
     <!-- Dock Size Labels -->
     <string name="dock_size_small">Küçük</string>
     <string name="dock_size_compact">Kompakt</string>
@@ -196,11 +159,6 @@
 
     <!-- Empty Switcher -->
     <string name="no_apps_in_switcher">Değiştiricide kullanılabilir uygulama yok</string>
-    <string name="app_not_available">Uygulama kullanılamıyor</string>
-
-    <!-- Last App Quick Switch -->
-    <string name="btn_assign_key">Tuş Ata</string>
-    <string name="btn_clear_key">Temizle</string>
 
     <!-- Long Press Trigger -->
 </resources>
