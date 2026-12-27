@@ -3,6 +3,7 @@ package com.baris.tvappswitcher
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
+import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -14,6 +15,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -21,6 +23,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -28,7 +31,7 @@ import androidx.dynamicanimation.animation.SpringForce
 class AppSwitcherOverlay(
     private val context: Context,
 ) {
-    private class IconSprings(
+    internal class IconSprings(
         private val targetView: View,
     ) {
         private fun createSpring(property: DynamicAnimation.ViewProperty) = SpringAnimation(targetView, property).apply {
@@ -44,11 +47,35 @@ class AppSwitcherOverlay(
         private val transX = createSpring(DynamicAnimation.TRANSLATION_X)
         private val transY = createSpring(DynamicAnimation.TRANSLATION_Y)
 
+        @VisibleForTesting
+        internal var animateCallCount: Int = 0
+            private set
+
+        @VisibleForTesting
+        internal var cancelCallCount: Int = 0
+            private set
+
+        @VisibleForTesting
+        internal var lastTargetScale: Float = Float.NaN
+            private set
+
+        @VisibleForTesting
+        internal var lastTargetX: Float = Float.NaN
+            private set
+
+        @VisibleForTesting
+        internal var lastTargetY: Float = Float.NaN
+            private set
+
         fun animateTo(
             targetScale: Float,
             targetX: Float,
             targetY: Float,
         ) {
+            animateCallCount++
+            lastTargetScale = targetScale
+            lastTargetX = targetX
+            lastTargetY = targetY
             scaleX.animateToFinalPosition(targetScale)
             scaleY.animateToFinalPosition(targetScale)
             transX.animateToFinalPosition(targetX)
@@ -56,10 +83,49 @@ class AppSwitcherOverlay(
         }
 
         fun cancel() {
+            cancelCallCount++
             scaleX.cancel()
             scaleY.cancel()
             transX.cancel()
             transY.cancel()
+        }
+    }
+
+    internal class DockItemHolder(
+        val rootView: View,
+        val flIconContainer: View,
+        val ivOverlayAppIcon: ImageView,
+        val springs: IconSprings,
+    ) {
+        var packageName: String? = null
+        var lastTargetScale: Float = Float.NaN
+        var lastTargetShiftX: Float = Float.NaN
+        var lastTargetLiftY: Float = Float.NaN
+        var lastElevation: Float = Float.NaN
+        var lastItemAlpha: Float = Float.NaN
+
+        fun resetTargetState() {
+            lastTargetScale = Float.NaN
+            lastTargetShiftX = Float.NaN
+            lastTargetLiftY = Float.NaN
+            lastElevation = Float.NaN
+            lastItemAlpha = Float.NaN
+        }
+
+        fun resetForPool() {
+            springs.cancel()
+            packageName = null
+            rootView.tag = null
+            rootView.elevation = 2f
+            rootView.alpha = 1.0f
+            flIconContainer.scaleX = 1.0f
+            flIconContainer.scaleY = 1.0f
+            flIconContainer.translationX = 0f
+            flIconContainer.translationY = 0f
+            flIconContainer.alpha = 1.0f
+            ivOverlayAppIcon.alpha = 1.0f
+            ivOverlayAppIcon.contentDescription = null
+            resetTargetState()
         }
     }
 
@@ -101,9 +167,26 @@ class AppSwitcherOverlay(
     private var vDockCountdown: View? = null
     private var hsvOverlay: HorizontalScrollView? = null
     private var llApps: LinearLayout? = null
-    private val itemViews = mutableListOf<View>()
-    private val iconSprings = mutableListOf<IconSprings>()
+
+    @VisibleForTesting
+    internal val activeHolders = mutableListOf<DockItemHolder>()
+    private val detachedHolders = ArrayDeque<DockItemHolder>()
+    private var lastSelectedIndex = NO_SELECTION
+    private var lastSelectionScalePercent = -1
+    private var lastPopulatedScalePercent = -1
+    private var needsFullSelectionSync = true
     private var isFirstTooltipPlacement = true
+
+    @VisibleForTesting
+    internal var inflationCountForTesting: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var springAllocationCountForTesting: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var onSelectionItemUpdatedForTesting: ((Int) -> Unit)? = null
 
     private fun checkStuckDismiss(): Boolean {
         if (isDismissing &&
@@ -225,7 +308,7 @@ class AppSwitcherOverlay(
         isPreviewMode = false
         dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
-        iconSprings.forEach { it.cancel() }
+        cancelActiveSpringsAndResetTargets()
     }
 
     private fun showEmptyState() {
@@ -301,9 +384,14 @@ class AppSwitcherOverlay(
         }
         vDockCountdown?.animate()?.cancel()
         llDockTooltipContainer?.animate()?.cancel()
-        iconSprings.forEach { it.cancel() }
-        iconSprings.clear()
-        itemViews.clear()
+        activeHolders.forEach { it.springs.cancel() }
+        detachedHolders.forEach { it.springs.cancel() }
+        activeHolders.clear()
+        detachedHolders.clear()
+        lastSelectedIndex = NO_SELECTION
+        lastSelectionScalePercent = -1
+        lastPopulatedScalePercent = -1
+        needsFullSelectionSync = true
         overlayView = null
         llApps = null
         hsvOverlay = null
@@ -322,7 +410,7 @@ class AppSwitcherOverlay(
         vDockCountdown?.animate()?.cancel()
         vDockCountdown?.visibility = View.GONE
         llDockTooltipContainer?.animate()?.cancel()
-        iconSprings.forEach { it.cancel() }
+        cancelActiveSpringsAndResetTargets()
         val view = overlayView
         if (!isVisible || view == null) {
             isVisible = false
@@ -506,7 +594,7 @@ class AppSwitcherOverlay(
         }
         populateApps()
         updateSelection()
-        itemViews.getOrNull(selectedIndex)?.post {
+        activeHolders.getOrNull(selectedIndex)?.rootView?.post {
             syncTooltipPosition(animate = false)
         }
     }
@@ -573,6 +661,7 @@ class AppSwitcherOverlay(
             isDismissing = false
             dismissStartedAtMs = 0L
             isFirstTooltipPlacement = true
+            needsFullSelectionSync = true
 
             view.animate().setListener(null)
             view
@@ -607,86 +696,214 @@ class AppSwitcherOverlay(
         return displayManager.getDisplay(Display.DEFAULT_DISPLAY)
     }
 
+    private fun cancelActiveSpringsAndResetTargets() {
+        for (i in activeHolders.indices) {
+            val holder = activeHolders[i]
+            holder.springs.cancel()
+            holder.resetTargetState()
+        }
+        lastSelectedIndex = NO_SELECTION
+        needsFullSelectionSync = true
+    }
+
+    private fun acquireHolder(
+        container: LinearLayout,
+        inflater: LayoutInflater,
+    ): DockItemHolder {
+        val recycled = detachedHolders.removeLastOrNull()
+        if (recycled != null) {
+            return recycled
+        }
+        val itemView = inflater.inflate(R.layout.item_overlay_app, container, false)
+        inflationCountForTesting++
+        itemView.alpha = 1.0f
+
+        val flIcon = itemView.findViewById<View>(R.id.flIconContainer)
+        flIcon.alpha = 1.0f
+        flIcon.outlineProvider = ICON_OUTLINE_PROVIDER
+        flIcon.clipToOutline = true
+
+        val ivIcon = itemView.findViewById<ImageView>(R.id.ivOverlayAppIcon)
+        ivIcon.alpha = 1.0f
+
+        val springs = IconSprings(flIcon)
+        springAllocationCountForTesting++
+        return DockItemHolder(
+            rootView = itemView,
+            flIconContainer = flIcon,
+            ivOverlayAppIcon = ivIcon,
+            springs = springs,
+        )
+    }
+
+    @VisibleForTesting
+    internal fun populateAppsForTesting(apps: List<AppInfo>) {
+        currentApps = apps
+        populateApps()
+    }
+
+    @VisibleForTesting
+    internal fun updateSelectionForTesting(index: Int) {
+        selectedIndex = index.coerceIn(0, (currentApps.size - 1).coerceAtLeast(0))
+        updateSelection()
+    }
+
     private fun populateApps() {
         val container = llApps ?: return
 
-        val scale = ConfigManager.getDockScalePercent(context) / 100f
+        val scalePercent = ConfigManager.getDockScalePercent(context)
+        val scale = scalePercent / 100f
         val density = context.resources.displayMetrics.density
         val iconSize = (66f * density * scale).toInt()
         val padH = (12f * density * scale).toInt()
         val padV = (8f * density * scale).toInt()
 
-        val canReuse =
-            itemViews.size == currentApps.size &&
-                container.childCount == itemViews.size &&
-                currentApps.indices.all { i ->
-                    (itemViews[i].tag as? String) == currentApps[i].packageName
-                }
+        var listOrScaleChanged =
+            scalePercent != lastPopulatedScalePercent ||
+                activeHolders.size != currentApps.size
 
-        if (canReuse) {
-            for (i in currentApps.indices) {
-                val itemView = itemViews[i]
-                itemView.setPadding(padH, padV, padH, padV)
-                val flIcon = itemView.findViewById<View>(R.id.flIconContainer)
-                val flParams = flIcon.layoutParams
-                if (flParams.width != iconSize || flParams.height != iconSize) {
-                    flParams.width = iconSize
-                    flParams.height = iconSize
-                    flIcon.layoutParams = flParams
-                }
-                flIcon.pivotX = iconSize / 2f
-                flIcon.pivotY = iconSize * 0.95f
-                val ivIcon = itemView.findViewById<ImageView>(R.id.ivOverlayAppIcon)
-                AppRepository.bindAppIcon(ivIcon, currentApps[i])
+        // Shrink excess views only when the list shrinks
+        while (activeHolders.size > currentApps.size) {
+            val lastIdx = activeHolders.lastIndex
+            val removed = activeHolders.removeAt(lastIdx)
+            if (lastIdx < container.childCount && container.getChildAt(lastIdx) === removed.rootView) {
+                container.removeViewAt(lastIdx)
+            } else {
+                container.removeView(removed.rootView)
             }
-            return
+            removed.resetForPool()
+            detachedHolders.addLast(removed)
+            listOrScaleChanged = true
         }
 
-        container.removeAllViews()
-        itemViews.clear()
-        iconSprings.forEach { it.cancel() }
-        iconSprings.clear()
+        // Grow only by the delta when the list exceeds activeHolders size
+        if (activeHolders.size < currentApps.size) {
+            val inflater = LayoutInflater.from(context)
+            while (activeHolders.size < currentApps.size) {
+                val holder = acquireHolder(container, inflater)
+                container.addView(holder.rootView)
+                activeHolders.add(holder)
+                listOrScaleChanged = true
+            }
+        }
 
-        val inflater = LayoutInflater.from(context)
         for (i in currentApps.indices) {
             val app = currentApps[i]
-            val itemView = inflater.inflate(R.layout.item_overlay_app, container, false)
-            itemView.tag = app.packageName
-            itemView.setPadding(padH, padV, padH, padV)
-            itemView.alpha = 1.0f
+            val holder = activeHolders[i]
+            val itemView = holder.rootView
 
-            val flIcon = itemView.findViewById<View>(R.id.flIconContainer)
-            val flParams = flIcon.layoutParams
-            flParams.width = iconSize
-            flParams.height = iconSize
-            flIcon.layoutParams = flParams
-            flIcon.alpha = 1.0f
-            flIcon.outlineProvider =
-                object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(
-                        view: View,
-                        outline: android.graphics.Outline,
-                    ) {
-                        val r = 0.22f * view.width
-                        outline.setRoundRect(0, 0, view.width, view.height, r)
-                    }
-                }
-            flIcon.clipToOutline = true
-
-            flIcon.post {
-                flIcon.pivotX = flIcon.width / 2f
-                flIcon.pivotY = flIcon.height * 0.95f
+            if (itemView.paddingLeft != padH ||
+                itemView.paddingTop != padV ||
+                itemView.paddingRight != padH ||
+                itemView.paddingBottom != padV
+            ) {
+                itemView.setPadding(padH, padV, padH, padV)
             }
 
-            val ivIcon = itemView.findViewById<ImageView>(R.id.ivOverlayAppIcon)
-            ivIcon.contentDescription = app.name
-            ivIcon.alpha = 1.0f
+            val flIcon = holder.flIconContainer
+            val flParams = flIcon.layoutParams
+            if (flParams.width != iconSize || flParams.height != iconSize) {
+                flParams.width = iconSize
+                flParams.height = iconSize
+                flIcon.layoutParams = flParams
+            }
+            flIcon.pivotX = iconSize / 2f
+            flIcon.pivotY = iconSize * 0.95f
 
-            container.addView(itemView)
-            itemViews.add(itemView)
-            iconSprings.add(IconSprings(flIcon))
+            if (holder.packageName != app.packageName) {
+                holder.packageName = app.packageName
+                itemView.tag = app.packageName
+                listOrScaleChanged = true
+            }
 
+            val ivIcon = holder.ivOverlayAppIcon
+            if (ivIcon.contentDescription != app.name) {
+                ivIcon.contentDescription = app.name
+            }
             AppRepository.bindAppIcon(ivIcon, app)
+        }
+
+        lastPopulatedScalePercent = scalePercent
+        if (listOrScaleChanged || lastSelectedIndex == NO_SELECTION) {
+            needsFullSelectionSync = true
+        }
+    }
+
+    private fun applyMagnificationToHolder(
+        index: Int,
+        holder: DockItemHolder,
+        density: Float,
+        scale: Float,
+    ) {
+        onSelectionItemUpdatedForTesting?.invoke(index)
+        val dist = kotlin.math.abs(index - selectedIndex)
+
+        val targetScale: Float
+        val targetLiftY: Float
+        val targetElevation: Float
+        val targetShiftX: Float
+        val itemAlpha: Float
+
+        when (dist) {
+            0 -> {
+                targetScale = 1.32f
+                targetLiftY = -15f * density * scale
+                targetElevation = 20f
+                targetShiftX = 0f
+                itemAlpha = 1.0f
+            }
+            1 -> {
+                targetScale = 1.12f
+                targetLiftY = -6f * density * scale
+                targetElevation = 14f
+                val dir = if (index > selectedIndex) 1f else -1f
+                targetShiftX = dir * 6f * density * scale
+                itemAlpha = 0.90f
+            }
+            2 -> {
+                targetScale = 1.04f
+                targetLiftY = -2f * density * scale
+                targetElevation = 8f
+                val dir = if (index > selectedIndex) 1f else -1f
+                targetShiftX = dir * 2f * density * scale
+                itemAlpha = 0.78f
+            }
+            else -> {
+                targetScale = 1.0f
+                targetLiftY = 0f
+                targetElevation = 2f
+                targetShiftX = 0f
+                itemAlpha = 0.72f
+            }
+        }
+
+        val view = holder.rootView
+        if (holder.lastElevation != targetElevation) {
+            view.elevation = targetElevation
+            holder.lastElevation = targetElevation
+        }
+        if (view.alpha != 1.0f) {
+            view.alpha = 1.0f
+        }
+
+        if (holder.lastItemAlpha != itemAlpha) {
+            holder.ivOverlayAppIcon.alpha = itemAlpha
+            holder.lastItemAlpha = itemAlpha
+        }
+
+        val iconView = holder.flIconContainer
+        if (iconView.alpha != 1.0f) {
+            iconView.alpha = 1.0f
+        }
+
+        if (holder.lastTargetScale != targetScale ||
+            holder.lastTargetShiftX != targetShiftX ||
+            holder.lastTargetLiftY != targetLiftY
+        ) {
+            holder.lastTargetScale = targetScale
+            holder.lastTargetShiftX = targetShiftX
+            holder.lastTargetLiftY = targetLiftY
+            holder.springs.animateTo(targetScale, targetShiftX, targetLiftY)
         }
     }
 
@@ -695,9 +912,11 @@ class AppSwitcherOverlay(
         android.util.Log.i("AppSwitcherOverlay", "SELECTED: index=$selectedIndex name=${currentApp?.name} pkg=${currentApp?.packageName}")
         val tooltip = tvDockTooltip
         val tooltipContainer = llDockTooltipContainer
-        val selectedView = itemViews.getOrNull(selectedIndex)
+        val selectedHolder = activeHolders.getOrNull(selectedIndex)
+        val selectedView = selectedHolder?.rootView
         val density = context.resources.displayMetrics.density
-        val scale = ConfigManager.getDockScalePercent(context) / 100f
+        val scalePercent = ConfigManager.getDockScalePercent(context)
+        val scale = scalePercent / 100f
         val showAppName = ConfigManager.isShowAppNameEnabled(context)
         val showCountdown = shouldShowCountdownBar()
 
@@ -717,71 +936,40 @@ class AppSwitcherOverlay(
         }
 
         // Animate dock items: fluid magnification bell-curve & lift effect
-        for (i in itemViews.indices) {
-            val view = itemViews[i]
-            val dist = kotlin.math.abs(i - selectedIndex)
-            val flIcon = view.findViewById<View>(R.id.flIconContainer)
-            val ivIcon = view.findViewById<ImageView>(R.id.ivOverlayAppIcon)
+        if (activeHolders.isNotEmpty()) {
+            val fullSync =
+                needsFullSelectionSync ||
+                    lastSelectedIndex !in activeHolders.indices ||
+                    scalePercent != lastSelectionScalePercent
 
-            val targetScale: Float
-            val targetLiftY: Float
-            val targetElevation: Float
-            val targetShiftX: Float
-            val itemAlpha: Float
+            if (fullSync) {
+                for (i in activeHolders.indices) {
+                    applyMagnificationToHolder(i, activeHolders[i], density, scale)
+                }
+            } else {
+                val lastIdx = activeHolders.lastIndex
+                val oldStart = (lastSelectedIndex - MAGNIFICATION_RADIUS).coerceIn(0, lastIdx)
+                val oldEnd = (lastSelectedIndex + MAGNIFICATION_RADIUS).coerceIn(0, lastIdx)
+                val newStart = (selectedIndex - MAGNIFICATION_RADIUS).coerceIn(0, lastIdx)
+                val newEnd = (selectedIndex + MAGNIFICATION_RADIUS).coerceIn(0, lastIdx)
 
-            when (dist) {
-                0 -> {
-                    targetScale = 1.32f
-                    targetLiftY = -15f * density * scale
-                    targetElevation = 20f
-                    targetShiftX = 0f
-                    itemAlpha = 1.0f
-                }
-                1 -> {
-                    targetScale = 1.12f
-                    targetLiftY = -6f * density * scale
-                    targetElevation = 14f
-                    val dir = if (i > selectedIndex) 1f else -1f
-                    targetShiftX = dir * 6f * density * scale
-                    itemAlpha = 0.90f
-                }
-                2 -> {
-                    targetScale = 1.04f
-                    targetLiftY = -2f * density * scale
-                    targetElevation = 8f
-                    val dir = if (i > selectedIndex) 1f else -1f
-                    targetShiftX = dir * 2f * density * scale
-                    itemAlpha = 0.78f
-                }
-                else -> {
-                    targetScale = 1.0f
-                    targetLiftY = 0f
-                    targetElevation = 2f
-                    targetShiftX = 0f
-                    itemAlpha = 0.72f
+                if (oldEnd + 1 >= newStart && newEnd + 1 >= oldStart) {
+                    val start = minOf(oldStart, newStart)
+                    val end = maxOf(oldEnd, newEnd)
+                    for (i in start..end) {
+                        applyMagnificationToHolder(i, activeHolders[i], density, scale)
+                    }
+                } else {
+                    for (i in oldStart..oldEnd) {
+                        applyMagnificationToHolder(i, activeHolders[i], density, scale)
+                    }
+                    for (i in newStart..newEnd) {
+                        applyMagnificationToHolder(i, activeHolders[i], density, scale)
+                    }
                 }
             }
 
-            view.elevation = targetElevation
-            view.alpha = 1.0f
-
-            ivIcon?.alpha = itemAlpha
-
-            flIcon?.let { iconView ->
-                iconView.alpha = 1.0f
-                iconView.setBackgroundResource(R.drawable.bg_dock_icon_plate)
-
-                val lpWidth = iconView.layoutParams?.width?.takeIf { it > 0 } ?: iconView.width
-                val lpHeight = iconView.layoutParams?.height?.takeIf { it > 0 } ?: iconView.height
-                if (lpWidth > 0 && lpHeight > 0) {
-                    iconView.pivotX = lpWidth / 2f
-                    iconView.pivotY = lpHeight * 0.95f
-                }
-
-                iconSprings.getOrNull(i)?.animateTo(targetScale, targetShiftX, targetLiftY)
-            }
-
-            if (dist == 0) {
+            selectedView?.let { view ->
                 hsvOverlay?.post {
                     val hsv = hsvOverlay ?: return@post
                     val scrollX = view.left - (hsv.width / 2) + (view.width / 2)
@@ -789,6 +977,10 @@ class AppSwitcherOverlay(
                 }
             }
         }
+
+        lastSelectedIndex = selectedIndex
+        lastSelectionScalePercent = scalePercent
+        needsFullSelectionSync = false
     }
 
     private fun syncTooltipPosition(animate: Boolean) {
@@ -797,7 +989,7 @@ class AppSwitcherOverlay(
         if (!showAppName && !showCountdown) return
         val container = llDockTooltipContainer ?: return
         val root = overlayView ?: return
-        val selectedView = itemViews.getOrNull(selectedIndex) ?: return
+        val selectedView = activeHolders.getOrNull(selectedIndex)?.rootView ?: return
 
         container.post {
             val itemLoc = IntArray(2)
@@ -886,5 +1078,18 @@ class AppSwitcherOverlay(
         const val DISMISS_DURATION_MS = 120L
         const val DISMISS_TIMEOUT_MS = 280L
         const val DISMISS_STUCK_GUARD_MS = 450L
+        const val NO_SELECTION = -1
+        const val MAGNIFICATION_RADIUS = 2
+
+        val ICON_OUTLINE_PROVIDER: ViewOutlineProvider =
+            object : ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View,
+                    outline: Outline,
+                ) {
+                    val r = 0.22f * view.width
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
+            }
     }
 }
