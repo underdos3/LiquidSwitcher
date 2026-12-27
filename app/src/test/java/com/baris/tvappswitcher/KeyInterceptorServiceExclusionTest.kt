@@ -44,6 +44,7 @@ class KeyInterceptorServiceExclusionTest {
             .putInt("switch_delay_seconds", 0)
             .commit()
 
+        AppRepository.resetForTesting()
         seedAppRepositoryCache(sampleApps)
 
         val controller = Robolectric.buildService(KeyInterceptorService::class.java)
@@ -57,6 +58,7 @@ class KeyInterceptorServiceExclusionTest {
     @After
     fun tearDown() {
         service.onDestroy()
+        AppRepository.resetForTesting()
         ConfigManager.clearCacheForTesting()
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -65,6 +67,9 @@ class KeyInterceptorServiceExclusionTest {
         val field = AppRepository::class.java.getDeclaredField("cachedAllApps")
         field.isAccessible = true
         field.set(AppRepository, apps)
+        val loadedField = AppRepository::class.java.getDeclaredField("hasLoadedOnce")
+        loadedField.isAccessible = true
+        loadedField.setBoolean(AppRepository, true)
     }
 
     private fun sendWindowStateChanged(packageName: String) {
