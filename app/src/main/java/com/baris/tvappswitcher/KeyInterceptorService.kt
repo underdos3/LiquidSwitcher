@@ -16,6 +16,9 @@ class KeyInterceptorService : AccessibilityService() {
     private lateinit var overlay: AppSwitcherOverlay
     private var currentForegroundPackage: String? = null
     private var previousForegroundPackage: String? = null
+    private var isServiceDestroyed = false
+    private var pendingTriggerIsNext: Boolean? = null
+    private var pendingLivePreview = false
 
     private val controlReceiver =
         object : BroadcastReceiver() {
@@ -70,6 +73,7 @@ class KeyInterceptorService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceDestroyed = false
         instance = this
         SoundCueHelper.init(this)
         overlay = AppSwitcherOverlay(this)
@@ -106,6 +110,9 @@ class KeyInterceptorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        isServiceDestroyed = true
+        pendingTriggerIsNext = null
+        pendingLivePreview = false
         super.onDestroy()
         if (instance === this) {
             instance = null
@@ -330,7 +337,30 @@ class KeyInterceptorService : AccessibilityService() {
     }
 
     private fun triggerSwitcher(isNext: Boolean) {
-        val apps = AppRepository.getFilteredAndSortedApps(this)
+        if (AppRepository.hasCachedApps()) {
+            showSwitcherWithApps(AppRepository.getCachedFilteredAndSortedApps(this), isNext)
+            return
+        }
+
+        val alreadyWaiting = pendingTriggerIsNext != null
+        pendingTriggerIsNext = isNext
+        if (alreadyWaiting) {
+            return
+        }
+
+        AppRepository.refreshAppsAsync(this) {
+            val pendingDirection = pendingTriggerIsNext
+            pendingTriggerIsNext = null
+            if (!isServiceDestroyed && this::overlay.isInitialized && pendingDirection != null) {
+                showSwitcherWithApps(AppRepository.getCachedFilteredAndSortedApps(this), pendingDirection)
+            }
+        }
+    }
+
+    private fun showSwitcherWithApps(
+        apps: List<AppInfo>,
+        isNext: Boolean,
+    ) {
         if (apps.isEmpty()) {
             android.widget.Toast
                 .makeText(this, "No apps available in switcher", android.widget.Toast.LENGTH_SHORT)
@@ -359,11 +389,26 @@ class KeyInterceptorService : AccessibilityService() {
 
     fun showLivePreview() {
         if (!this::overlay.isInitialized) return
-        val apps = AppRepository.getFilteredAndSortedApps(this)
-        overlay.showOrUpdatePreview(apps)
+        if (AppRepository.hasCachedApps()) {
+            val apps = AppRepository.getCachedFilteredAndSortedApps(this)
+            overlay.showOrUpdatePreview(apps)
+            return
+        }
+
+        if (pendingLivePreview) return
+        pendingLivePreview = true
+        AppRepository.refreshAppsAsync(this) {
+            val shouldShow = pendingLivePreview
+            pendingLivePreview = false
+            if (shouldShow && !isServiceDestroyed && this::overlay.isInitialized) {
+                val apps = AppRepository.getCachedFilteredAndSortedApps(this)
+                overlay.showOrUpdatePreview(apps)
+            }
+        }
     }
 
     fun hideLivePreviewIfActive() {
+        pendingLivePreview = false
         if (this::overlay.isInitialized && overlay.isInPreviewMode()) {
             overlay.dismiss()
         }
