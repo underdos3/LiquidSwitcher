@@ -3,6 +3,7 @@ package com.baris.tvappswitcher.dialogs
 import android.content.Context
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -25,6 +26,7 @@ class ReorderAppsDialog(
     fun show() {
         appsList = getAllInstalledApps().toMutableList()
         if (appsList.isEmpty()) {
+            Toast.makeText(context, R.string.no_apps_to_reorder, Toast.LENGTH_SHORT).show()
             return
         }
 

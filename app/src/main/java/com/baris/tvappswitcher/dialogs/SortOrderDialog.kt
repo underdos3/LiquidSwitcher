@@ -20,20 +20,31 @@ class SortOrderDialog(
 
         val adapter = ArrayAdapter(context, R.layout.item_dialog_singlechoice, labels)
 
+        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+        var skipFocusRestore = false
+
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_select_sort_order)
             .setSingleChoiceItems(adapter, currentIndex) { dialog, which ->
                 val selectedMode = modes[which]
                 ConfigManager.setSortMode(context, selectedMode)
-                onDismiss()
 
                 if (selectedMode == ConfigManager.SortMode.CUSTOM) {
+                    skipFocusRestore = true
+                    dialog.dismiss()
                     onReorderRequested()
+                } else {
+                    dialog.dismiss()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
-            .setupTvFocus(context)
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                shouldRestoreFocus = { !skipFocusRestore },
+                onAfterRestoreFocus = onDismiss,
+            )
     }
 
     private fun getSortModeLabel(mode: ConfigManager.SortMode): String = when (mode) {

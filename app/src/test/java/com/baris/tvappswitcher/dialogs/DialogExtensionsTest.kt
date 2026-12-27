@@ -179,4 +179,34 @@ class DialogExtensionsTest {
 
         assertEquals(listOf("before", "restoreFocus", "after"), events)
     }
+
+    @Test
+    fun setupTvFocusSkipsFocusRestoreWhenShouldRestoreFocusReturnsFalse() {
+        val activity = Robolectric.buildActivity(TestHostActivity::class.java).setup().get()
+        val events = mutableListOf<String>()
+
+        val trackedPreviousFocus = object : View(activity) {
+            override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean {
+                events.add("restoreFocus")
+                return true
+            }
+        }
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Skip Restore Test")
+            .show()
+            .setupTvFocus(
+                context = activity,
+                previousFocus = trackedPreviousFocus,
+                shouldRestoreFocus = { false },
+                onBeforeRestoreFocus = { events.add("before") },
+                onAfterRestoreFocus = { events.add("after") },
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf("before", "after"), events)
+    }
 }

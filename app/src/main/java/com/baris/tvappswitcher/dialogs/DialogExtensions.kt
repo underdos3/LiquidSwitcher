@@ -10,6 +10,7 @@ internal fun Context.dpToPx(dp: Int): Int = (dp * resources.displayMetrics.densi
 internal fun AlertDialog.setupTvFocus(
     context: Context,
     previousFocus: View? = (context as? AppCompatActivity)?.currentFocus,
+    shouldRestoreFocus: () -> Boolean = { true },
     onBeforeRestoreFocus: (() -> Unit)? = null,
     onAfterRestoreFocus: (() -> Unit)? = null,
 ): AlertDialog {
@@ -27,7 +28,9 @@ internal fun AlertDialog.setupTvFocus(
     }
     setOnDismissListener {
         onBeforeRestoreFocus?.invoke()
-        previousFocus?.requestFocus()
+        if (shouldRestoreFocus()) {
+            previousFocus?.requestFocus()
+        }
         onAfterRestoreFocus?.invoke()
     }
     return this

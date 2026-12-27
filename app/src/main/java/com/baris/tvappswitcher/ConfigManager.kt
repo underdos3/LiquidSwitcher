@@ -119,7 +119,14 @@ object ConfigManager {
             }
         }
 
+    private val oemExclusionsLock = Any()
+
+    @Volatile
     private var cachedOemExclusions: OemExclusions? = null
+
+    @VisibleForTesting
+    internal var oemExclusionsParseCount = 0
+        private set
 
     private fun ensureCacheBoundLocked(prefs: SharedPreferences) {
         if (cachedPrefs !== prefs) {
@@ -153,6 +160,10 @@ object ConfigManager {
             appRecencyDecodeCount = 0
             customAppOrderDecodeCount = 0
             recencyFlushDelayMs = DEFAULT_RECENCY_FLUSH_DELAY_MS
+        }
+        synchronized(oemExclusionsLock) {
+            cachedOemExclusions = null
+            oemExclusionsParseCount = 0
         }
     }
 
@@ -631,20 +642,72 @@ object ConfigManager {
     }
 
     private fun getOemExclusions(context: Context): OemExclusions {
-        if (cachedOemExclusions != null) {
-            return cachedOemExclusions!!
+        cachedOemExclusions?.let { return it }
+        synchronized(oemExclusionsLock) {
+            cachedOemExclusions?.let { return it }
+            oemExclusionsParseCount++
+            val jsonString = try {
+                context.resources.openRawResource(R.raw.oem_exclusions).bufferedReader().use { it.readText() }
+            } catch (e: Exception) {
+                "{\"excludedPackages\":[],\"excludedKeywords\":[],\"excludedLabels\":[]}"
+            }
+            val parsed = try {
+                json.decodeFromString<OemExclusions>(jsonString)
+            } catch (e: Exception) {
+                OemExclusions()
+            }
+            cachedOemExclusions = parsed
+            return parsed
         }
-        val jsonString = try {
-            context.resources.openRawResource(R.raw.oem_exclusions).bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            "{\"excludedPackages\":[],\"excludedKeywords\":[],\"excludedLabels\":[]}"
+    }
+
+    /**
+     * Checks package-name and activity-name OEM exclusions without requiring any label lookup IPC.
+     */
+    fun isSystemExcludedPackageOrActivity(
+        context: Context,
+        pkg: String,
+        activityName: String = "",
+    ): Boolean {
+        val exclusions = getOemExclusions(context)
+        val lowerPkg = pkg.lowercase()
+        val lowerAct = activityName.lowercase()
+
+        // 1. Explicit packages to exclude
+        if (exclusions.excludedPackages.contains(lowerPkg)) return true
+
+        // 2. Keywords in package name or activity name
+        for (kw in exclusions.excludedKeywords) {
+            if (lowerPkg.contains(kw) || lowerAct.contains(kw)) {
+                return true
+            }
         }
-        cachedOemExclusions = try {
-            json.decodeFromString<OemExclusions>(jsonString)
-        } catch (e: Exception) {
-            OemExclusions()
+
+        return false
+    }
+
+    /**
+     * Checks label-based OEM exclusions after label resolution.
+     */
+    fun isSystemExcludedLabel(
+        context: Context,
+        label: String,
+    ): Boolean {
+        if (label.isEmpty()) return false
+        val exclusions = getOemExclusions(context)
+        val lowerLabel = label.lowercase()
+
+        for (kw in exclusions.excludedKeywords) {
+            if (lowerLabel.contains(kw)) {
+                return true
+            }
         }
-        return cachedOemExclusions!!
+
+        if (exclusions.excludedLabels.contains(lowerLabel)) {
+            return true
+        }
+
+        return false
     }
 
     /**
@@ -657,27 +720,5 @@ object ConfigManager {
         pkg: String,
         activityName: String = "",
         label: String = "",
-    ): Boolean {
-        val exclusions = getOemExclusions(context)
-        val lowerPkg = pkg.lowercase()
-        val lowerAct = activityName.lowercase()
-        val lowerLabel = label.lowercase()
-
-        // 1. Explicit packages to exclude
-        if (exclusions.excludedPackages.contains(lowerPkg)) return true
-
-        // 2. Keywords in package name, activity name, or label
-        for (kw in exclusions.excludedKeywords) {
-            if (lowerPkg.contains(kw) || lowerAct.contains(kw) || lowerLabel.contains(kw)) {
-                return true
-            }
-        }
-
-        // 3. Exclude if label specifically matches system utility stubs
-        if (exclusions.excludedLabels.contains(lowerLabel)) {
-            return true
-        }
-
-        return false
-    }
+    ): Boolean = isSystemExcludedPackageOrActivity(context, pkg, activityName) || isSystemExcludedLabel(context, label)
 }
