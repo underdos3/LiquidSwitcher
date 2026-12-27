@@ -59,6 +59,9 @@ class MainActivity : AppCompatActivity() {
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
             updateAppsPane()
+            if (binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
+                updateInlineDockPreview()
+            }
         }
     }
 
@@ -270,8 +273,44 @@ class MainActivity : AppCompatActivity() {
                         .show()
 
                     dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { button ->
+                        button.requestFocus()
+                        button.post { button.requestFocus() }
+                    }
                 } else {
                     openAccessibilitySettings()
+                }
+            }
+
+            tvServiceStatus.setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    if (setupBanner.visibility == View.VISIBLE) {
+                        btnEnableService.requestFocus()
+                    } else {
+                        tabs(activeTab)?.requestFocus()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+
+            btnEnableService.setOnClickListener {
+                openAccessibilitySettings()
+            }
+
+            btnEnableService.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        tvServiceStatus.requestFocus()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        tabs(activeTab)?.requestFocus()
+                        true
+                    }
+                    else -> false
                 }
             }
 
@@ -338,7 +377,7 @@ class MainActivity : AppCompatActivity() {
                         ConfigManager.setDockScalePercent(this@MainActivity, percent)
                         binding.paneDockSizing.rowDockSize.rowValue.text = getDockSizeLabel(percent)
                         if (fromUser && !isUpdatingUi) {
-                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                            triggerDockPreview()
                         }
                     },
                 )
@@ -352,7 +391,7 @@ class MainActivity : AppCompatActivity() {
                         ConfigManager.setDockTransparencyPercent(this@MainActivity, value)
                         binding.paneDockSizing.rowDockTransparency.rowValue.text = getDockTransparencyLabel(value)
                         if (fromUser && !isUpdatingUi) {
-                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                            triggerDockPreview()
                         }
                     },
                 )
@@ -366,7 +405,7 @@ class MainActivity : AppCompatActivity() {
                         ConfigManager.setDockBottomMarginDp(this@MainActivity, value)
                         binding.paneDockSizing.rowDockMargin.rowValue.text = getDockMarginLabel(value)
                         if (fromUser && !isUpdatingUi) {
-                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                            triggerDockPreview()
                         }
                     },
                 )
@@ -380,7 +419,7 @@ class MainActivity : AppCompatActivity() {
                         ConfigManager.setDockBackgroundDimPercent(this@MainActivity, value)
                         binding.paneDockSizing.rowDockDim.rowValue.text = getDockDimLabel(value)
                         if (fromUser && !isUpdatingUi) {
-                            KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                            triggerDockPreview()
                         }
                     },
                 )
@@ -389,7 +428,7 @@ class MainActivity : AppCompatActivity() {
             paneDockSizing.rowAppName.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
                 ConfigManager.setShowAppNameEnabled(this@MainActivity, isChecked)
                 if (!isUpdatingUi) {
-                    KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                    triggerDockPreview()
                 }
             }
             paneDockSizing.rowAppName.root.setOnClickListener {
@@ -399,7 +438,7 @@ class MainActivity : AppCompatActivity() {
             paneDockSizing.rowCountdown.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
                 ConfigManager.setCountdownBarEnabled(this@MainActivity, isChecked)
                 if (!isUpdatingUi) {
-                    KeyInterceptorService.triggerLivePreview(this@MainActivity)
+                    triggerDockPreview()
                 }
             }
             paneDockSizing.rowCountdown.root.setOnClickListener {
@@ -436,7 +475,11 @@ class MainActivity : AppCompatActivity() {
 
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         if (index == 0) {
-                            binding.tvServiceStatus.requestFocus()
+                            if (binding.setupBanner.visibility == View.VISIBLE) {
+                                binding.btnEnableService.requestFocus()
+                            } else {
+                                binding.tvServiceStatus.requestFocus()
+                            }
                         } else {
                             moveSelectionTo(index - 1)
                         }
@@ -527,7 +570,7 @@ class MainActivity : AppCompatActivity() {
         // Only chrome keeps the lift animation. Content rows deliberately do not:
         // their focus state is carried entirely by the card fill, so a focused row
         // never shifts or overlaps its neighbours.
-        val chrome = mutableListOf<View>(binding.tvServiceStatus)
+        val chrome = mutableListOf<View>(binding.tvServiceStatus, binding.btnEnableService)
         chrome.addAll(tabButtons)
 
         for (view in chrome) {
@@ -691,8 +734,14 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        if (currentFocus == null) {
-            tabs(activeTab)?.post { tabs(activeTab)?.requestFocus() }
+        if (currentFocus == null || currentFocus?.isShown != true) {
+            val initialFocusTarget: View? =
+                if (!isServiceCurrentlyEnabled() && binding.setupBanner.visibility == View.VISIBLE) {
+                    binding.btnEnableService
+                } else {
+                    tabs(activeTab)
+                }
+            initialFocusTarget?.post { initialFocusTarget.requestFocus() }
         }
     }
 
@@ -875,7 +924,6 @@ class MainActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 )
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageDrawable(AppRepository.getAppIcon(this@MainActivity, app))
             }
             iconFrame.addView(ivIcon)
 
@@ -897,6 +945,7 @@ class MainActivity : AppCompatActivity() {
             itemCol.addView(iconFrame)
             itemCol.addView(tvLabel)
             container.addView(itemCol)
+            AppRepository.bindAppIcon(ivIcon, app)
         }
     }
 
@@ -929,6 +978,114 @@ class MainActivity : AppCompatActivity() {
             }
         } finally {
             isUpdatingUi = false
+        }
+        updateInlineDockPreviewVisibility()
+    }
+
+    private fun triggerDockPreview() {
+        if (KeyInterceptorService.instance != null) {
+            binding.paneDockSizing.inlineDockPreviewCard.visibility = View.GONE
+            KeyInterceptorService.triggerLivePreview(this)
+        } else {
+            updateInlineDockPreview()
+        }
+    }
+
+    private fun updateInlineDockPreviewVisibility() {
+        if (KeyInterceptorService.instance == null) {
+            updateInlineDockPreview()
+        } else {
+            binding.paneDockSizing.inlineDockPreviewCard.visibility = View.GONE
+        }
+    }
+
+    private fun updateInlineDockPreview() {
+        val density = resources.displayMetrics.density
+        val scalePercent = ConfigManager.getDockScalePercent(this)
+        val scaleFactor = (scalePercent / 100f).coerceIn(0.6f, 1.4f)
+        val marginDp = ConfigManager.getDockBottomMarginDp(this)
+        val dimPercent = ConfigManager.getDockBackgroundDimPercent(this)
+        val showAppName = ConfigManager.isShowAppNameEnabled(this)
+        val showCountdown = ConfigManager.isCountdownBarEnabled(this)
+
+        with(binding.paneDockSizing) {
+            inlineDockPreviewCard.visibility = View.VISIBLE
+
+            // Dim layer inside preview stage
+            vInlinePreviewDim.alpha = (dimPercent / 100f).coerceIn(0f, 0.8f)
+
+            // Bottom margin scaled proportionally for the inline preview stage
+            val dockParams = llInlinePreviewDockContainer.layoutParams as? ViewGroup.MarginLayoutParams
+            if (dockParams != null) {
+                dockParams.bottomMargin = (marginDp * 0.35f * density).toInt()
+                llInlinePreviewDockContainer.layoutParams = dockParams
+            }
+
+            // Tooltip (app name + countdown bar)
+            val apps = AppRepository.getCachedFilteredAndSortedApps(this@MainActivity)
+            val previewApps = apps.take(5)
+            val selectedIndex = if (previewApps.isNotEmpty()) previewApps.size / 2 else 1
+            tvInlinePreviewAppName.text =
+                previewApps.getOrNull(selectedIndex)?.name ?: getString(R.string.inline_preview_sample_app)
+            tvInlinePreviewAppName.visibility = if (showAppName) View.VISIBLE else View.GONE
+            vInlinePreviewCountdown.visibility = if (showCountdown) View.VISIBLE else View.GONE
+            llInlinePreviewTooltip.visibility = if (showAppName || showCountdown) View.VISIBLE else View.GONE
+
+            // Scale & LiquidDockView glass transparency
+            flInlinePreviewDockPill.scaleX = scaleFactor
+            flInlinePreviewDockPill.scaleY = scaleFactor
+            flInlinePreviewDockPill.refreshCustomization()
+            flInlinePreviewDockPill.invalidate()
+
+            // Populate compact icon row
+            populateInlinePreviewIcons(previewApps, selectedIndex, density)
+        }
+    }
+
+    private fun populateInlinePreviewIcons(
+        previewApps: List<AppInfo>,
+        selectedIndex: Int,
+        density: Float,
+    ) {
+        val container = binding.paneDockSizing.llInlinePreviewIcons
+        container.removeAllViews()
+
+        val count = if (previewApps.isNotEmpty()) previewApps.size else 3
+        val baseSize = (22f * density).toInt()
+        val selectedSize = (28f * density).toInt()
+        val spacing = (6f * density).toInt()
+
+        for (i in 0 until count) {
+            val isSelected = i == selectedIndex
+            val size = if (isSelected) selectedSize else baseSize
+            val iconFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    if (i > 0) marginStart = spacing
+                }
+                setBackgroundResource(R.drawable.bg_dock_icon_plate)
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 0.22f * view.width)
+                    }
+                }
+                clipToOutline = true
+            }
+
+            val ivIcon = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val app = previewApps.getOrNull(i)
+                if (app != null) {
+                    AppRepository.bindAppIcon(this, app)
+                } else {
+                    setImageResource(R.drawable.ic_launcher)
+                }
+            }
+            iconFrame.addView(ivIcon)
+            container.addView(iconFrame)
         }
     }
 
@@ -1005,7 +1162,17 @@ class MainActivity : AppCompatActivity() {
             serviceStatusDot.setBackgroundResource(
                 if (isEnabled) R.drawable.bg_status_dot_on else R.drawable.bg_status_dot_off,
             )
+            val wasBannerVisible = setupBanner.visibility == View.VISIBLE
+            val bannerHadFocus = btnEnableService.hasFocus() || currentFocus === btnEnableService
+            setupBanner.visibility = if (isEnabled) View.GONE else View.VISIBLE
+            if (isEnabled && (bannerHadFocus || (wasBannerVisible && currentFocus == null))) {
+                tabs(activeTab)?.let { tab ->
+                    tab.requestFocus()
+                    tab.post { tab.requestFocus() }
+                }
+            }
         }
+        updateInlineDockPreviewVisibility()
     }
 
     private fun handleKeyCaptured(keyCode: Int, target: String) {
@@ -1043,6 +1210,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        showEnableServiceDialog()
+    }
+
+    internal fun showEnableServiceDialog(): AlertDialog {
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.dialog_enable_service_title)
             .setMessage(R.string.dialog_enable_service_msg)
@@ -1056,6 +1227,11 @@ class MainActivity : AppCompatActivity() {
             .show()
 
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { button ->
+            button.requestFocus()
+            button.post { button.requestFocus() }
+        }
+        return dialog
     }
 
     private fun tryEnableServiceProgrammatically(): Boolean = try {
@@ -1086,13 +1262,15 @@ class MainActivity : AppCompatActivity() {
         false
     }
 
+    internal fun buildTvSettingsIntents(): List<Intent> = listOf(
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+        Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
+        Intent(Settings.ACTION_SETTINGS),
+        Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.apps.AppsActivity"),
+    )
+
     private fun launchTvSettings() {
-        val intentsToTry = listOf(
-            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
-            Intent(Settings.ACTION_SETTINGS),
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.apps.AppsActivity"),
-        )
+        val intentsToTry = buildTvSettingsIntents()
 
         for (intent in intentsToTry) {
             try {

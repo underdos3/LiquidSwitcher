@@ -2,6 +2,7 @@ package com.baris.tvappswitcher.dialogs
 
 import android.content.Context
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.baris.tvappswitcher.AppInfo
@@ -22,27 +23,25 @@ class AppSelectionDialog(
 
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
-            setPadding(16.dp, 16.dp, 16.dp, 16.dp)
+            setPadding(context.dpToPx(16), context.dpToPx(16), context.dpToPx(16), context.dpToPx(16))
             setBackgroundColor(context.getColor(R.color.surface_card))
         }
 
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+        val previousFocus = (context as? AppCompatActivity)?.currentFocus
 
         dialog = AlertDialog.Builder(context)
             .setTitle(R.string.dialog_select_app_title)
             .setView(rv)
-            .setOnDismissListener {
-                previousFocus?.requestFocus()
-                onDismiss()
-            }
             .show()
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                onAfterRestoreFocus = onDismiss,
+            )
 
         rv.adapter = AppListAdapter(apps) { app ->
             dialog?.dismiss()
             onChosen(app)
         }
     }
-
-    private val Int.dp: Int
-        get() = (this * context.resources.displayMetrics.density).toInt()
 }

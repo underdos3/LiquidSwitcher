@@ -26,36 +26,21 @@ class DelaySelectionDialog(
 
         val adapter = ArrayAdapter(context, R.layout.item_dialog_singlechoice, options)
 
+        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_select_countdown_title)
             .setSingleChoiceItems(adapter, checkedIndex) { dialog, which ->
                 val selectedSeconds = values[which]
                 ConfigManager.setSwitchDelaySeconds(context, selectedSeconds)
-                onDismiss()
+                dialog.dismiss()
             }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { onDismiss() }
             .show()
-            .setupTvFocus()
-    }
-
-    private fun AlertDialog.setupTvFocus(): AlertDialog {
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
-        listView?.let { lv ->
-            lv.setOnFocusChangeListener { _, hasFocus ->
-                for (i in 0 until lv.childCount) {
-                    val child = lv.getChildAt(i)
-                    if (!hasFocus) {
-                        child.isSelected = false
-                    } else if (i == lv.selectedItemPosition - lv.firstVisiblePosition) {
-                        child.isSelected = true
-                    }
-                }
-            }
-        }
-        setOnDismissListener {
-            previousFocus?.requestFocus()
-        }
-        return this
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                onAfterRestoreFocus = onDismiss,
+            )
     }
 }

@@ -36,14 +36,14 @@ class ExcludedAppsDialog(
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(context.getColor(R.color.surface_card))
-                setPadding(16.dp, 12.dp, 16.dp, 8.dp)
+                setPadding(context.dpToPx(16), context.dpToPx(12), context.dpToPx(16), context.dpToPx(8))
             }
 
         val headerLayout =
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(8.dp, 4.dp, 8.dp, 12.dp)
+                setPadding(context.dpToPx(8), context.dpToPx(4), context.dpToPx(8), context.dpToPx(12))
             }
 
         val tvSummary =
@@ -60,7 +60,7 @@ class ExcludedAppsDialog(
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 setBackgroundResource(R.drawable.selector_tv_btn_bg)
-                setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+                setPadding(context.dpToPx(20), context.dpToPx(8), context.dpToPx(20), context.dpToPx(8))
                 isFocusable = true
                 isClickable = true
             }
@@ -71,7 +71,7 @@ class ExcludedAppsDialog(
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 setBackgroundResource(R.drawable.selector_tv_btn_bg)
-                setPadding(20.dp, 8.dp, 20.dp, 8.dp)
+                setPadding(context.dpToPx(20), context.dpToPx(8), context.dpToPx(20), context.dpToPx(8))
                 isFocusable = true
                 isClickable = true
                 val lp =
@@ -79,7 +79,7 @@ class ExcludedAppsDialog(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                     )
-                lp.marginStart = 12.dp
+                lp.marginStart = context.dpToPx(12)
                 layoutParams = lp
             }
 
@@ -91,7 +91,7 @@ class ExcludedAppsDialog(
         val rv =
             RecyclerView(context).apply {
                 layoutManager = LinearLayoutManager(context)
-                setPadding(4.dp, 4.dp, 4.dp, 4.dp)
+                setPadding(context.dpToPx(4), context.dpToPx(4), context.dpToPx(4), context.dpToPx(4))
                 val lp =
                     LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -120,10 +120,13 @@ class ExcludedAppsDialog(
                 .setPositiveButton(R.string.save) { _, _ ->
                     ConfigManager.setExcludedKeyPackages(context, currentExcluded)
                 }.setNegativeButton(R.string.cancel, null)
-                .setOnDismissListener {
-                    onDismiss()
-                    previousFocus?.requestFocus()
-                }.show()
+                .show()
+
+        dialog?.setupTvFocus(
+            context = context,
+            previousFocus = previousFocus,
+            onAfterRestoreFocus = onDismiss,
+        )
     }
 
     private fun formatSummary(count: Int): String = when (count) {
@@ -131,7 +134,4 @@ class ExcludedAppsDialog(
         1 -> context.getString(R.string.excluded_apps_summary_one)
         else -> context.getString(R.string.excluded_apps_summary_fmt, count)
     }
-
-    private val Int.dp: Int
-        get() = (this * context.resources.displayMetrics.density).toInt()
 }

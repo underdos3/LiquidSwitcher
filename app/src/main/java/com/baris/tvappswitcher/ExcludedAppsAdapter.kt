@@ -42,7 +42,7 @@ class ExcludedAppsAdapter(
         val app = apps[position]
         val isExcluded = excludedPackages.contains(app.packageName)
 
-        holder.ivIcon.setImageDrawable(AppRepository.getAppIcon(holder.itemView.context, app))
+        AppRepository.bindAppIcon(holder.ivIcon, app)
         holder.tvName.text = app.name
         holder.cbCheck.isChecked = isExcluded
 

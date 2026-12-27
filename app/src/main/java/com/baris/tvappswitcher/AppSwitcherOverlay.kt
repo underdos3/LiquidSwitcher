@@ -636,6 +636,8 @@ class AppSwitcherOverlay(
                 }
                 flIcon.pivotX = iconSize / 2f
                 flIcon.pivotY = iconSize * 0.95f
+                val ivIcon = itemView.findViewById<ImageView>(R.id.ivOverlayAppIcon)
+                AppRepository.bindAppIcon(ivIcon, currentApps[i])
             }
             return
         }
@@ -677,13 +679,14 @@ class AppSwitcherOverlay(
             }
 
             val ivIcon = itemView.findViewById<ImageView>(R.id.ivOverlayAppIcon)
-            ivIcon.setImageDrawable(AppRepository.getAppIcon(context, app))
             ivIcon.contentDescription = app.name
             ivIcon.alpha = 1.0f
 
             container.addView(itemView)
             itemViews.add(itemView)
             iconSprings.add(IconSprings(flIcon))
+
+            AppRepository.bindAppIcon(ivIcon, app)
         }
     }
 

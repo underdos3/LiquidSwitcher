@@ -20,46 +20,36 @@ class SortOrderDialog(
 
         val adapter = ArrayAdapter(context, R.layout.item_dialog_singlechoice, labels)
 
+        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
+        var skipFocusRestore = false
+
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_select_sort_order)
             .setSingleChoiceItems(adapter, currentIndex) { dialog, which ->
                 val selectedMode = modes[which]
                 ConfigManager.setSortMode(context, selectedMode)
-                onDismiss()
 
                 if (selectedMode == ConfigManager.SortMode.CUSTOM) {
+                    skipFocusRestore = true
+                    dialog.dismiss()
                     onReorderRequested()
+                } else {
+                    dialog.dismiss()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { onDismiss() }
             .show()
-            .setupTvFocus()
+            .setupTvFocus(
+                context = context,
+                previousFocus = previousFocus,
+                shouldRestoreFocus = { !skipFocusRestore },
+                onAfterRestoreFocus = onDismiss,
+            )
     }
 
     private fun getSortModeLabel(mode: ConfigManager.SortMode): String = when (mode) {
         ConfigManager.SortMode.NAME -> context.getString(R.string.sort_alphabetical)
         ConfigManager.SortMode.RECENCY -> context.getString(R.string.sort_recency)
         ConfigManager.SortMode.CUSTOM -> context.getString(R.string.sort_custom)
-    }
-
-    private fun AlertDialog.setupTvFocus(): AlertDialog {
-        val previousFocus = (context as? androidx.appcompat.app.AppCompatActivity)?.currentFocus
-        listView?.let { lv ->
-            lv.setOnFocusChangeListener { _, hasFocus ->
-                for (i in 0 until lv.childCount) {
-                    val child = lv.getChildAt(i)
-                    if (!hasFocus) {
-                        child.isSelected = false
-                    } else if (i == lv.selectedItemPosition - lv.firstVisiblePosition) {
-                        child.isSelected = true
-                    }
-                }
-            }
-        }
-        setOnDismissListener {
-            previousFocus?.requestFocus()
-        }
-        return this
     }
 }

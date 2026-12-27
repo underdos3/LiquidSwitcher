@@ -96,6 +96,8 @@
     <string name="excluded_apps_summary_none">Hariç tutulan yok</string>
     <string name="excluded_apps_summary_one">1 uygulama hariç tutuldu</string>
     <string name="excluded_apps_summary_fmt">%1$d uygulama hariç tutuldu</string>
+    <string name="apps_selected_count_fmt">%1$d / %2$d uygulama seçili</string>
+    <string name="select_at_least_one_app">En az 1 uygulama seçin</string>
     <string name="deselect_all">Tümünü Kaldır</string>
     <string name="dialog_select_sort_order">Uygulama Sıralamasını Seç</string>
     <string name="dialog_customize_order_title">Uygulama Sırasını Özelleştir</string>
@@ -114,6 +116,8 @@
     <string name="reorder_instructions">Bir uygulamayı seçip OK ile tutun, ardından Yukarı/Aşağı tuşlarıyla sırasını değiştirin.</string>
 
     <!-- Toasts & Feedback -->
+    <string name="no_apps_found">Uygulama bulunamadı</string>
+    <string name="no_apps_to_reorder">Yeniden sıralanacak uygulama bulunamadı</string>
     <string name="apps_saved_visible_toast">Kaydedildi: %1$d uygulama görünür</string>
     <string name="key_next_set_toast">Sonraki Tuş: %1$s</string>
     <string name="key_prev_set_toast">Önceki Tuş: %1$s</string>
@@ -169,7 +173,6 @@
     <string name="app_uninstalled_fmt">%1$s (Kaldırılmış)</string>
 
     <!-- Empty Switcher -->
-    <string name="no_apps_found">Uygulama bulunamadı</string>
     <string name="no_apps_in_switcher">Değiştiricide kullanılabilir uygulama yok</string>
 
     <!-- Long Press Trigger -->
