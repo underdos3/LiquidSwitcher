@@ -63,6 +63,9 @@ class MainActivity : AppCompatActivity() {
     private val appsLoadedListener: () -> Unit = {
         if (!isFinishing && !isDestroyed) {
             updateAppsPane()
+            if (ConfigManager.getCustomMappings(this).isNotEmpty()) {
+                updateShortcutsPane()
+            }
             if (activeTab == TAB_SWITCHER_LOOK && binding.paneDockSizing.inlineDockPreviewCard.visibility == View.VISIBLE) {
                 updateInlineDockPreview()
             }

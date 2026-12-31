@@ -45,7 +45,7 @@ class MappingAdapter(
 
         holder.tvKeyCode.text = ConfigManager.getKeyLabel(keyCode)
 
-        val cachedApp = AppRepository.getAllApps(context).find { it.packageName == packageName }
+        val cachedApp = AppRepository.getCachedApp(packageName)
         if (cachedApp != null) {
             holder.tvName.text = cachedApp.name
             AppRepository.bindAppIcon(holder.ivIcon, cachedApp)

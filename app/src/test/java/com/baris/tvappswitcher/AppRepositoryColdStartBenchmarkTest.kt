@@ -6,20 +6,32 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.baris.tvappswitcher.dialogs.AppSelectionDialog
+import com.baris.tvappswitcher.dialogs.AppVisibilityDialog
+import com.baris.tvappswitcher.dialogs.ExcludedAppsDialog
+import com.baris.tvappswitcher.dialogs.ReorderAppsDialog
+import com.baris.tvappswitcher.dialogs.clearPendingDialogRequestsForTesting
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
@@ -35,6 +47,8 @@ class AppRepositoryColdStartBenchmarkTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        clearPendingDialogRequestsForTesting()
+        ShadowDialog.reset()
         AppRepository.resetForTesting()
         ConfigManager.clearCacheForTesting()
         ConfigManager.getPrefs(context).edit().clear().commit()
@@ -42,6 +56,8 @@ class AppRepositoryColdStartBenchmarkTest {
 
     @After
     fun tearDown() {
+        clearPendingDialogRequestsForTesting()
+        ShadowDialog.reset()
         AppRepository.resetForTesting()
         ConfigManager.clearCacheForTesting()
     }
@@ -546,5 +562,236 @@ class AppRepositoryColdStartBenchmarkTest {
 
         assertEquals(Looper.getMainLooper(), Looper.myLooper())
         controller?.destroy()
+    }
+
+    @Test
+    fun getAllAppsThrowsOnMainThreadInDebugBuilds() {
+        try {
+            AppRepository.getAllApps(context)
+            fail("Expected IllegalStateException when calling AppRepository.getAllApps() on main thread")
+        } catch (_: IllegalStateException) {
+            // Expected in debug/test builds
+        }
+
+        AppRepository.setCachedAppsForTesting(listOf(AppInfo("Alpha", "com.example.alpha", null)))
+        try {
+            AppRepository.getAllApps(context)
+            fail("Expected IllegalStateException when calling AppRepository.getAllApps() on main thread even when cached")
+        } catch (_: IllegalStateException) {
+            // Expected in debug/test builds
+        }
+    }
+
+    @Test
+    fun getAllAppsAsyncAndGetCachedAppDoNotBlockMainThread() {
+        populateInstalledPackages(
+            leanbackCount = 5,
+            standardCount = 0,
+            oemExcludedCount = 0,
+        )
+
+        assertNull(AppRepository.getCachedApp("com.example.tv.leanback1"))
+
+        val scanStarted = CountDownLatch(1)
+        val allowScan = CountDownLatch(1)
+        AppRepository.onBeforeScanForTesting = {
+            scanStarted.countDown()
+            allowScan.await(5, TimeUnit.SECONDS)
+        }
+
+        val callback1Sizes = mutableListOf<Int>()
+        val callback2Sizes = mutableListOf<Int>()
+        AppRepository.getAllAppsAsync(context) { apps -> callback1Sizes.add(apps.size) }
+        assertTrue(scanStarted.await(5, TimeUnit.SECONDS))
+
+        AppRepository.getAllAppsAsync(context) { apps -> callback2Sizes.add(apps.size) }
+        assertFalse("getAllAppsAsync must return before scan finishes", AppRepository.hasCachedApps())
+        assertTrue(callback1Sizes.isEmpty())
+        assertTrue(callback2Sizes.isEmpty())
+
+        allowScan.countDown()
+        AppRepository.awaitInFlightScanForTesting()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, AppRepository.scanCount.get())
+        assertEquals(0, AppRepository.mainThreadScanCount.get())
+        assertEquals(listOf(5), callback1Sizes)
+        assertEquals(listOf(5), callback2Sizes)
+
+        val cached = AppRepository.getCachedApp("com.example.tv.leanback1")
+        assertNotNull(cached)
+        assertEquals("TV App 1", cached?.name)
+
+        // When already cached, getAllAppsAsync delivers immediately without starting another scan
+        var immediateSize = -1
+        AppRepository.getAllAppsAsync(context) { apps -> immediateSize = apps.size }
+        assertEquals(5, immediateSize)
+        assertEquals(1, AppRepository.scanCount.get())
+    }
+
+    @Test
+    fun mappingAdapterBindsWithoutBlockingDuringColdStartAndRefreshesOnScanCompletion() {
+        populateInstalledPackages(
+            leanbackCount = 3,
+            standardCount = 0,
+            oemExcludedCount = 0,
+        )
+        ConfigManager.saveCustomMapping(context, KeyEvent.KEYCODE_PROG_RED, "com.example.tv.leanback1")
+
+        val scanStarted = CountDownLatch(1)
+        val allowScan = CountDownLatch(1)
+        AppRepository.onBeforeScanForTesting = {
+            scanStarted.countDown()
+            allowScan.await(5, TimeUnit.SECONDS)
+        }
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
+        val activity = controller.get()
+
+        assertTrue("Background scan should start during onCreate()", scanStarted.await(5, TimeUnit.SECONDS))
+        assertFalse("MainActivity startup with shortcuts must not block on background scan", AppRepository.hasCachedApps())
+        assertEquals(0, AppRepository.mainThreadScanCount.get())
+
+        val rvShortcuts = activity.findViewById<RecyclerView>(R.id.rvShortcuts)
+        val initialAdapter = rvShortcuts.adapter as MappingAdapter
+        val initialHolder = initialAdapter.onCreateViewHolder(rvShortcuts, 0)
+        initialAdapter.onBindViewHolder(initialHolder, 0)
+        assertFalse("MappingAdapter.onBindViewHolder must not block on background scan", AppRepository.hasCachedApps())
+        assertEquals("com.example.tv.leanback1", initialHolder.tvName.text.toString())
+
+        allowScan.countDown()
+        AppRepository.awaitInFlightScanForTesting()
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(AppRepository.hasCachedApps())
+        val refreshedAdapter = rvShortcuts.adapter as MappingAdapter
+        val refreshedHolder = refreshedAdapter.onCreateViewHolder(rvShortcuts, 0)
+        refreshedAdapter.onBindViewHolder(refreshedHolder, 0)
+        assertEquals("TV App 1", refreshedHolder.tvName.text.toString())
+        assertEquals(1, AppRepository.scanCount.get())
+        assertEquals(0, AppRepository.mainThreadScanCount.get())
+
+        controller.destroy()
+    }
+
+    @Test
+    fun allFourAppDialogsOpenAsynchronouslyWithoutBlockingAndGuardDuplicates() {
+        val dialogFactories: List<Pair<String, (MainActivity) -> Unit>> =
+            listOf(
+                "AppVisibilityDialog" to { act -> AppVisibilityDialog(act) {}.show() },
+                "ExcludedAppsDialog" to { act -> ExcludedAppsDialog(act) {}.show() },
+                "ReorderAppsDialog" to { act -> ReorderAppsDialog(act) {}.show() },
+                "AppSelectionDialog" to { act -> AppSelectionDialog(act, {}, {}).show() },
+            )
+
+        for ((name, openDialog) in dialogFactories) {
+            clearPendingDialogRequestsForTesting()
+            ShadowDialog.reset()
+            AppRepository.resetForTesting()
+            ConfigManager.clearCacheForTesting()
+            ConfigManager.getPrefs(context).edit().clear().commit()
+            populateInstalledPackages(
+                leanbackCount = 3,
+                standardCount = 0,
+                oemExcludedCount = 0,
+            )
+
+            val scanStarted = CountDownLatch(1)
+            val allowScan = CountDownLatch(1)
+            AppRepository.onBeforeScanForTesting = {
+                scanStarted.countDown()
+                allowScan.await(5, TimeUnit.SECONDS)
+            }
+
+            val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
+            val activity = controller.get()
+            assertTrue("$name: scan should have started", scanStarted.await(5, TimeUnit.SECONDS))
+            assertFalse("$name: scan should still be in flight", AppRepository.hasCachedApps())
+
+            // Tap twice while scan is in flight; must return immediately and deduplicate
+            openDialog(activity)
+            openDialog(activity)
+
+            assertFalse("$name: show() must not block on in-flight scan", AppRepository.hasCachedApps())
+            assertNull("$name: dialog must not open before scan finishes", ShadowDialog.getLatestDialog())
+
+            allowScan.countDown()
+            AppRepository.awaitInFlightScanForTesting()
+            ShadowLooper.idleMainLooper()
+
+            val shownDialogs = ShadowDialog.getShownDialogs()
+            assertEquals("$name: duplicate taps while pending must open only one dialog", 1, shownDialogs.size)
+            val dialog = shownDialogs.single() as AlertDialog
+            assertTrue("$name: dialog should be showing after scan completes", dialog.isShowing)
+            assertEquals("$name: must execute exactly one scan", 1, AppRepository.scanCount.get())
+            assertEquals("$name: must execute zero scans on main thread", 0, AppRepository.mainThreadScanCount.get())
+
+            dialog.dismiss()
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun pendingDialogDoesNotOpenIfActivityDestroyedBeforeScanCompletes() {
+        populateInstalledPackages(
+            leanbackCount = 3,
+            standardCount = 0,
+            oemExcludedCount = 0,
+        )
+
+        val scanStarted = CountDownLatch(1)
+        val allowScan = CountDownLatch(1)
+        AppRepository.onBeforeScanForTesting = {
+            scanStarted.countDown()
+            allowScan.await(5, TimeUnit.SECONDS)
+        }
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        assertTrue(scanStarted.await(5, TimeUnit.SECONDS))
+
+        AppVisibilityDialog(activity) {}.show()
+        assertNull(ShadowDialog.getLatestDialog())
+
+        // Destroy activity before scan finishes
+        controller.pause().stop().destroy()
+
+        allowScan.countDown()
+        AppRepository.awaitInFlightScanForTesting()
+        ShadowLooper.idleMainLooper()
+
+        assertNull("Dialog must not open after activity is destroyed", ShadowDialog.getLatestDialog())
+    }
+
+    @Test
+    fun appVisibilityDialogSaveDoesNotTriggerRedundantPackageScan() {
+        populateInstalledPackages(
+            leanbackCount = 3,
+            standardCount = 0,
+            oemExcludedCount = 0,
+        )
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        AppRepository.awaitInFlightScanForTesting()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, AppRepository.scanCount.get())
+
+        AppVisibilityDialog(activity) {}.show()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.isShowing)
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(
+            setOf("com.example.tv.leanback1", "com.example.tv.leanback2", "com.example.tv.leanback3"),
+            ConfigManager.getEnabledPackages(activity),
+        )
+        assertEquals("Saving visibility preferences must not start a redundant package scan", 1, AppRepository.scanCount.get())
+        assertFalse(AppRepository.isScanInFlight())
+
+        controller.destroy()
     }
 }
