@@ -193,5 +193,21 @@
     <string name="no_apps_in_switcher">No apps available in switcher</string>
     <string name="empty_state_message">Enable apps in settings or install TV apps from Play Store</string>
 
+    <!-- Built-in System Actions -->
+    <string name="dialog_select_shortcut_target_title">Select Action or App</string>
+    <string name="section_system_actions">System Actions</string>
+    <string name="section_apps">Apps</string>
+    <string name="action_last_app">Last App</string>
+    <string name="action_home">Home</string>
+    <string name="action_back">Back</string>
+    <string name="action_recents">Recents</string>
+    <string name="action_power_dialog">Power Dialog</string>
+    <string name="action_screenshot">Screenshot</string>
+    <string name="action_tv_settings">TV Settings</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_no_previous_app_toast">No previous app to switch to</string>
+    <string name="action_unavailable_toast">Action not supported on this device</string>
+    <string name="action_failed_toast">Unable to perform action on this device</string>
+
     <!-- Long Press Trigger -->
 </resources>

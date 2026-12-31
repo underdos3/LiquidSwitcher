@@ -41,30 +41,45 @@ class MappingAdapter(
         position: Int,
     ) {
         val keyCode = keys[position]
-        val packageName = mappings[keyCode] ?: return
+        val target = mappings[keyCode] ?: return
 
         holder.tvKeyCode.text = ConfigManager.getKeyLabel(keyCode)
 
-        val cachedApp = AppRepository.getCachedApp(packageName)
-        if (cachedApp != null) {
-            holder.tvName.text = cachedApp.name
-            AppRepository.bindAppIcon(holder.ivIcon, cachedApp)
+        if (SystemAction.isActionTarget(target)) {
+            val systemAction = SystemAction.fromId(target)
+            holder.ivIcon.setTag(R.id.tag_icon_package, target)
+            val iconPadding = (6 * holder.ivIcon.resources.displayMetrics.density).toInt()
+            holder.ivIcon.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
+            if (systemAction != null) {
+                holder.tvName.text = context.getString(systemAction.labelRes)
+                holder.ivIcon.setImageResource(systemAction.iconRes)
+            } else {
+                holder.tvName.text = target
+                holder.ivIcon.setImageResource(R.drawable.ic_bolt)
+            }
         } else {
-            holder.ivIcon.setTag(R.id.tag_icon_package, packageName)
-            holder.tvName.text = packageName
-            val cachedIcon = AppRepository.getCachedAppIcon(packageName, holder.ivIcon.resources)
-            holder.ivIcon.setImageDrawable(cachedIcon)
+            holder.ivIcon.setPadding(0, 0, 0, 0)
+            val cachedApp = AppRepository.getCachedApp(target)
+            if (cachedApp != null) {
+                holder.tvName.text = cachedApp.name
+                AppRepository.bindAppIcon(holder.ivIcon, cachedApp)
+            } else {
+                holder.ivIcon.setTag(R.id.tag_icon_package, target)
+                holder.tvName.text = target
+                val cachedIcon = AppRepository.getCachedAppIcon(target, holder.ivIcon.resources)
+                holder.ivIcon.setImageDrawable(cachedIcon)
 
-            AppRepository.resolvePackageMetadataAndIconAsync(context, packageName) { label, icon ->
-                if (holder.ivIcon.getTag(R.id.tag_icon_package) != packageName || !holder.ivIcon.isAttachedToWindow) {
-                    return@resolvePackageMetadataAndIconAsync
-                }
-                if (label != null) {
-                    holder.tvName.text = label
-                    holder.ivIcon.setImageDrawable(icon)
-                } else {
-                    holder.tvName.text = context.getString(R.string.app_uninstalled_fmt, packageName)
-                    holder.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                AppRepository.resolvePackageMetadataAndIconAsync(context, target) { label, icon ->
+                    if (holder.ivIcon.getTag(R.id.tag_icon_package) != target || !holder.ivIcon.isAttachedToWindow) {
+                        return@resolvePackageMetadataAndIconAsync
+                    }
+                    if (label != null) {
+                        holder.tvName.text = label
+                        holder.ivIcon.setImageDrawable(icon)
+                    } else {
+                        holder.tvName.text = context.getString(R.string.app_uninstalled_fmt, target)
+                        holder.ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                    }
                 }
             }
         }

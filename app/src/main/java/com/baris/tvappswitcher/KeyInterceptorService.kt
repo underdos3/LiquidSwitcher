@@ -6,10 +6,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 
@@ -22,6 +25,22 @@ class KeyInterceptorService : AccessibilityService() {
     private var pendingTriggerIsNext: Boolean? = null
     private var pendingLivePreview = false
     private var lastPreviewSourceApps: List<AppInfo>? = null
+
+    @VisibleForTesting
+    internal var globalActionPerformer: (Int) -> Boolean = { performGlobalAction(it) }
+
+    @VisibleForTesting
+    internal var shortcutActivityStarter: (Intent) -> Unit = { startActivity(it) }
+
+    @VisibleForTesting
+    internal var volumeAdjuster: (streamType: Int, direction: Int, flags: Int) -> Unit = { streamType, direction, flags ->
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audioManager == null) {
+            showShortToast(R.string.action_unavailable_toast)
+        } else {
+            audioManager.adjustStreamVolume(streamType, direction, flags)
+        }
+    }
 
     private val controlReceiver =
         object : BroadcastReceiver() {
@@ -334,12 +353,12 @@ class KeyInterceptorService : AccessibilityService() {
             return true
         }
 
-        // 4. Custom Direct Shortcuts (e.g. Color Buttons mapped to specific apps)
+        // 4. Custom Direct Shortcuts (apps or built-in system actions)
         if (customMappings.containsKey(keyCode)) {
             if (action == KeyEvent.ACTION_DOWN) {
-                val targetPkg = customMappings[keyCode]
-                if (targetPkg != null) {
-                    launchApp(targetPkg)
+                val target = customMappings[keyCode]
+                if (target != null) {
+                    executeShortcutTarget(target)
                 }
             }
             return true
@@ -467,8 +486,112 @@ class KeyInterceptorService : AccessibilityService() {
         SoundCueHelper.playTick(this)
     }
 
+    @VisibleForTesting
+    internal fun executeShortcutTarget(
+        target: String,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ) {
+        if (SystemAction.isActionTarget(target)) {
+            val systemAction = SystemAction.fromId(target)
+            if (systemAction == null) {
+                showShortToast(R.string.action_unavailable_toast)
+                return
+            }
+            executeSystemAction(systemAction, sdkInt)
+        } else {
+            launchApp(target)
+        }
+    }
+
+    @VisibleForTesting
+    internal fun executeSystemAction(
+        action: SystemAction,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ) {
+        when (action) {
+            SystemAction.LAST_APP -> {
+                val targetPkg = previousForegroundPackage
+                if (targetPkg.isNullOrBlank() || targetPkg == currentForegroundPackage) {
+                    showShortToast(R.string.action_no_previous_app_toast)
+                    return
+                }
+                val oldCurrent = currentForegroundPackage
+                previousForegroundPackage = oldCurrent
+                currentForegroundPackage = targetPkg
+                launchApp(targetPkg)
+            }
+            SystemAction.HOME -> performSystemGlobalAction(GLOBAL_ACTION_HOME)
+            SystemAction.BACK -> performSystemGlobalAction(GLOBAL_ACTION_BACK)
+            SystemAction.RECENTS -> performSystemGlobalAction(GLOBAL_ACTION_RECENTS)
+            SystemAction.POWER_DIALOG -> performSystemGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            SystemAction.SCREENSHOT -> {
+                if (sdkInt >= Build.VERSION_CODES.P) {
+                    performSystemGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+                } else {
+                    showShortToast(R.string.action_unavailable_toast)
+                }
+            }
+            SystemAction.TV_SETTINGS -> launchTvSettingsShortcut()
+            SystemAction.MUTE -> toggleMute()
+        }
+    }
+
+    internal fun buildTvSettingsShortcutIntents(): List<Intent> = listOf(
+        Intent(Settings.ACTION_SETTINGS),
+        Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
+    )
+
+    private fun launchTvSettingsShortcut() {
+        for (intent in buildTvSettingsShortcutIntents()) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                shortcutActivityStarter(intent)
+                return
+            } catch (_: Exception) {
+                // Fall through to next settings intent
+            }
+        }
+        showShortToast(R.string.action_failed_toast)
+    }
+
+    private fun toggleMute() {
+        try {
+            volumeAdjuster(
+                AudioManager.STREAM_MUSIC,
+                AudioManager.ADJUST_TOGGLE_MUTE,
+                AudioManager.FLAG_SHOW_UI,
+            )
+        } catch (e: Exception) {
+            Log.e("KeyInterceptorService", "Failed to toggle mute", e)
+            showShortToast(R.string.action_failed_toast)
+        }
+    }
+
+    private fun performSystemGlobalAction(globalAction: Int) {
+        val performed =
+            try {
+                globalActionPerformer(globalAction)
+            } catch (e: Exception) {
+                Log.e("KeyInterceptorService", "Global action $globalAction failed", e)
+                false
+            }
+        if (!performed) {
+            showShortToast(R.string.action_failed_toast)
+        }
+    }
+
+    private fun showShortToast(messageRes: Int) {
+        try {
+            Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun launchApp(targetPackage: String) {
         try {
+            if (targetPackage != currentForegroundPackage) {
+                previousForegroundPackage = currentForegroundPackage
+            }
             currentForegroundPackage = targetPackage
             ConfigManager.recordAppUsed(this, targetPackage)
             val pm = packageManager

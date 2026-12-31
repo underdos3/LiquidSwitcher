@@ -1454,9 +1454,14 @@ class MainActivity : AppCompatActivity() {
     private fun openAppPickerForShortcut(keyCode: Int) {
         AppSelectionDialog(
             this,
-            { chosenApp ->
-                ConfigManager.saveCustomMapping(this, keyCode, chosenApp.packageName)
-                Toast.makeText(this, getString(R.string.key_mapped_toast, ConfigManager.getKeyLabel(keyCode), chosenApp.name), Toast.LENGTH_SHORT).show()
+            { chosen ->
+                val label =
+                    when (chosen) {
+                        is ShortcutTarget.Action -> getString(chosen.action.labelRes)
+                        is ShortcutTarget.App -> chosen.app.name
+                    }
+                ConfigManager.saveCustomMapping(this, keyCode, chosen.targetId)
+                Toast.makeText(this, getString(R.string.key_mapped_toast, ConfigManager.getKeyLabel(keyCode), label), Toast.LENGTH_SHORT).show()
                 updateUi()
             },
             {},
