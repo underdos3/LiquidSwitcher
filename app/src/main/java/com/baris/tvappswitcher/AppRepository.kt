@@ -103,6 +103,12 @@ object AppRepository {
     internal val getApplicationLabelCallCount = AtomicInteger(0)
 
     @VisibleForTesting
+    internal val filteredAndSortedCallCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val bindAppIconCallCount = AtomicInteger(0)
+
+    @VisibleForTesting
     @Volatile
     internal var onBeforeScanForTesting: (() -> Unit)? = null
 
@@ -197,7 +203,10 @@ object AppRepository {
 
     fun getCachedApp(packageName: String): AppInfo? = cachedAppsByPackage[packageName]
 
-    fun getCachedFilteredAndSortedApps(context: Context): List<AppInfo> = filterAndSortApps(context, cachedAllApps)
+    fun getCachedFilteredAndSortedApps(context: Context): List<AppInfo> {
+        filteredAndSortedCallCount.incrementAndGet()
+        return filterAndSortApps(context, cachedAllApps)
+    }
 
     fun getAllAppsAsync(
         context: Context,
@@ -441,6 +450,8 @@ object AppRepository {
         mainThreadScanCount.set(0)
         loadLabelCallCount.set(0)
         getApplicationLabelCallCount.set(0)
+        filteredAndSortedCallCount.set(0)
+        bindAppIconCallCount.set(0)
         onBeforeScanForTesting = null
     }
 
@@ -567,6 +578,7 @@ object AppRepository {
         imageView: ImageView,
         app: AppInfo,
     ) {
+        bindAppIconCallCount.incrementAndGet()
         val packageName = app.packageName
         imageView.setTag(R.id.tag_icon_package, packageName)
 

@@ -21,6 +21,7 @@ class KeyInterceptorService : AccessibilityService() {
     private var isServiceDestroyed = false
     private var pendingTriggerIsNext: Boolean? = null
     private var pendingLivePreview = false
+    private var lastPreviewSourceApps: List<AppInfo>? = null
 
     private val controlReceiver =
         object : BroadcastReceiver() {
@@ -115,6 +116,7 @@ class KeyInterceptorService : AccessibilityService() {
         isServiceDestroyed = true
         pendingTriggerIsNext = null
         pendingLivePreview = false
+        lastPreviewSourceApps = null
         super.onDestroy()
         if (instance === this) {
             instance = null
@@ -397,11 +399,17 @@ class KeyInterceptorService : AccessibilityService() {
         }
     }
 
-    fun showLivePreview() {
+    fun showLivePreview(style: ConfigManager.DockPreviewStyle? = null) {
         if (!this::overlay.isInitialized) return
+        if (overlay.isInPreviewMode() && lastPreviewSourceApps === AppRepository.getCachedApps()) {
+            overlay.updateLivePreviewStyle(style)
+            return
+        }
         if (AppRepository.hasCachedApps()) {
+            val sourceApps = AppRepository.getCachedApps()
             val apps = AppRepository.getCachedFilteredAndSortedApps(this)
-            overlay.showOrUpdatePreview(apps)
+            lastPreviewSourceApps = sourceApps
+            overlay.showOrUpdatePreview(apps, style)
             return
         }
 
@@ -411,14 +419,17 @@ class KeyInterceptorService : AccessibilityService() {
             val shouldShow = pendingLivePreview
             pendingLivePreview = false
             if (shouldShow && !isServiceDestroyed && this::overlay.isInitialized) {
+                val sourceApps = AppRepository.getCachedApps()
                 val apps = AppRepository.getCachedFilteredAndSortedApps(this)
-                overlay.showOrUpdatePreview(apps)
+                lastPreviewSourceApps = sourceApps
+                overlay.showOrUpdatePreview(apps, style)
             }
         }
     }
 
     fun hideLivePreviewIfActive() {
         pendingLivePreview = false
+        lastPreviewSourceApps = null
         if (this::overlay.isInitialized && overlay.isInPreviewMode()) {
             overlay.dismiss()
         }
@@ -431,10 +442,13 @@ class KeyInterceptorService : AccessibilityService() {
         var instance: KeyInterceptorService? = null
             private set
 
-        fun triggerLivePreview(context: Context) {
+        fun triggerLivePreview(
+            context: Context,
+            style: ConfigManager.DockPreviewStyle? = null,
+        ) {
             val service = instance
             if (service != null) {
-                service.showLivePreview()
+                service.showLivePreview(style)
             } else {
                 context.sendBroadcast(
                     Intent(ACTION_PREVIEW_OVERLAY).apply {

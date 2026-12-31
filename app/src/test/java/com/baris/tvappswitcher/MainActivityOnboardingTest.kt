@@ -231,12 +231,14 @@ class MainActivityOnboardingTest {
         // Scale -> step up with DPAD_RIGHT (default 100% -> 105%)
         val initialScale = previewPill.scaleX
         seekBars[0].dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertTrue("Expected preview scale to increase on DPAD_RIGHT", previewPill.scaleX > initialScale)
         assertEquals(previewPill.scaleX, previewPill.scaleY, 0.001f)
 
-        // Transparency -> step up with DPAD_RIGHT (updates ConfigManager and refreshes LiquidDockView)
+        // Transparency -> step up with DPAD_RIGHT (updates ConfigManager after idle flush and refreshes LiquidDockView)
         val initialTransparency = ConfigManager.getDockTransparencyPercent(activity)
         seekBars[1].dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertTrue(
             "Expected transparency preference to increase on DPAD_RIGHT",
             ConfigManager.getDockTransparencyPercent(activity) > initialTransparency,
@@ -247,12 +249,14 @@ class MainActivityOnboardingTest {
         repeat(3) {
             seekBars[2].dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
         }
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val updatedMargin = (previewDockContainer.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
         assertTrue("Expected preview bottom margin to increase", updatedMargin > initialMargin)
 
         // Dim -> step up with DPAD_RIGHT (default 0% -> 5%)
         val initialDimAlpha = previewDim.alpha
         seekBars[3].dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertTrue("Expected preview dim alpha to increase", previewDim.alpha > initialDimAlpha)
 
         // Toggle App Name OFF

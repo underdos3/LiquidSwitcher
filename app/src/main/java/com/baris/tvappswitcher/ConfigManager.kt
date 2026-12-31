@@ -84,6 +84,10 @@ object ConfigManager {
     internal var excludedKeyPackagesDecodeCount: Int = 0
         private set
 
+    @VisibleForTesting
+    internal var dockStyleWriteCount: Int = 0
+        private set
+
     private val recencyWriteExecutor: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "ConfigManager-RecencyWriter").apply {
@@ -177,6 +181,7 @@ object ConfigManager {
             appRecencyDecodeCount = 0
             customAppOrderDecodeCount = 0
             excludedKeyPackagesDecodeCount = 0
+            dockStyleWriteCount = 0
             recencyFlushDelayMs = DEFAULT_RECENCY_FLUSH_DELAY_MS
         }
         synchronized(oemExclusionsLock) {
@@ -637,6 +642,45 @@ object ConfigManager {
         }
     }
 
+    data class DockPreviewStyle(
+        val scalePercent: Int,
+        val transparencyPercent: Int,
+        val bottomMarginDp: Int,
+        val dimPercent: Int,
+        val showAppName: Boolean,
+        val countdownEnabled: Boolean,
+        val switchDelaySeconds: Int,
+    )
+
+    fun getDockPreviewStyle(context: Context): DockPreviewStyle = DockPreviewStyle(
+        scalePercent = getDockScalePercent(context),
+        transparencyPercent = getDockTransparencyPercent(context),
+        bottomMarginDp = getDockBottomMarginDp(context),
+        dimPercent = getDockBackgroundDimPercent(context),
+        showAppName = isShowAppNameEnabled(context),
+        countdownEnabled = isCountdownBarEnabled(context),
+        switchDelaySeconds = getSwitchDelaySeconds(context),
+    )
+
+    fun setDockStyle(
+        context: Context,
+        scalePercent: Int? = null,
+        transparencyPercent: Int? = null,
+        bottomMarginDp: Int? = null,
+        dimPercent: Int? = null,
+    ) {
+        if (scalePercent == null && transparencyPercent == null && bottomMarginDp == null && dimPercent == null) {
+            return
+        }
+        val editor = getPrefs(context).edit()
+        scalePercent?.let { editor.putInt(KEY_DOCK_SCALE, it.coerceIn(60, 140)) }
+        transparencyPercent?.let { editor.putInt(KEY_DOCK_TRANSPARENCY, it.coerceIn(0, 90)) }
+        bottomMarginDp?.let { editor.putInt(KEY_DOCK_BOTTOM_MARGIN, it.coerceIn(0, 72)) }
+        dimPercent?.let { editor.putInt(KEY_DOCK_BACKGROUND_DIM, it.coerceIn(0, 80)) }
+        editor.apply()
+        dockStyleWriteCount++
+    }
+
     fun getDockScalePercent(context: Context): Int = getPrefs(context).getInt(KEY_DOCK_SCALE, 100).coerceIn(60, 140)
 
     fun setDockScalePercent(
@@ -644,6 +688,7 @@ object ConfigManager {
         percent: Int,
     ) {
         getPrefs(context).edit().putInt(KEY_DOCK_SCALE, percent.coerceIn(60, 140)).apply()
+        dockStyleWriteCount++
     }
 
     fun getDockTransparencyPercent(context: Context): Int = getPrefs(context).getInt(KEY_DOCK_TRANSPARENCY, 35).coerceIn(0, 90)
@@ -653,6 +698,7 @@ object ConfigManager {
         percent: Int,
     ) {
         getPrefs(context).edit().putInt(KEY_DOCK_TRANSPARENCY, percent.coerceIn(0, 90)).apply()
+        dockStyleWriteCount++
     }
 
     fun isSoundEffectsEnabled(context: Context): Boolean = getPrefs(context).getBoolean(KEY_SOUND_EFFECTS_ENABLED, true)
@@ -671,6 +717,7 @@ object ConfigManager {
         marginDp: Int,
     ) {
         getPrefs(context).edit().putInt(KEY_DOCK_BOTTOM_MARGIN, marginDp.coerceIn(0, 72)).apply()
+        dockStyleWriteCount++
     }
 
     fun getDockBackgroundDimPercent(context: Context): Int = getPrefs(context).getInt(KEY_DOCK_BACKGROUND_DIM, 0).coerceIn(0, 80)
@@ -680,6 +727,7 @@ object ConfigManager {
         percent: Int,
     ) {
         getPrefs(context).edit().putInt(KEY_DOCK_BACKGROUND_DIM, percent.coerceIn(0, 80)).apply()
+        dockStyleWriteCount++
     }
 
     fun isSingleKeyMode(context: Context): Boolean = getPrefs(context).getBoolean(KEY_SINGLE_KEY_MODE, false)
