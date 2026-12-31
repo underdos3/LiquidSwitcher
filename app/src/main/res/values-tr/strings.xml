@@ -173,5 +173,21 @@
     <!-- Empty Switcher -->
     <string name="no_apps_in_switcher">Değiştiricide kullanılabilir uygulama yok</string>
 
+    <!-- Built-in System Actions -->
+    <string name="dialog_select_shortcut_target_title">Eylem veya Uygulama Seçin</string>
+    <string name="section_system_actions">Sistem Eylemleri</string>
+    <string name="section_apps">Uygulamalar</string>
+    <string name="action_last_app">Son Uygulama</string>
+    <string name="action_home">Ana Ekran</string>
+    <string name="action_back">Geri</string>
+    <string name="action_recents">Son Kullanılanlar</string>
+    <string name="action_power_dialog">Güç Menüsü</string>
+    <string name="action_screenshot">Ekran Görüntüsü</string>
+    <string name="action_tv_settings">TV Ayarları</string>
+    <string name="action_mute">Sesi Kapat / Aç</string>
+    <string name="action_no_previous_app_toast">Geçiş yapılacak önceki uygulama yok</string>
+    <string name="action_unavailable_toast">Bu eylem bu cihazda desteklenmiyor</string>
+    <string name="action_failed_toast">Bu eylem bu cihazda gerçekleştirilemedi</string>
+
     <!-- Long Press Trigger -->
 </resources>

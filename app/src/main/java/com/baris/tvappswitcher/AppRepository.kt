@@ -487,7 +487,10 @@ object AppRepository {
 
             val customMappings = ConfigManager.getCustomMappings(context)
             if (customMappings.isNotEmpty()) {
-                val invalidKeys = customMappings.filter { !installedPackages.contains(it.value) }.keys
+                val invalidKeys =
+                    customMappings
+                        .filter { !SystemAction.isActionTarget(it.value) && !installedPackages.contains(it.value) }
+                        .keys
                 if (invalidKeys.isNotEmpty()) {
                     ConfigManager.removeCustomMappings(context, invalidKeys)
                 }
