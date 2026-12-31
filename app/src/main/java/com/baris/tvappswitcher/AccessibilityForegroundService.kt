@@ -38,18 +38,16 @@ class AccessibilityForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Accessibility Service",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Keeps Liquid Switcher accessibility service running in background"
-                setShowBadge(false)
-            }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Accessibility Service",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Keeps Liquid Switcher accessibility service running in background"
+            setShowBadge(false)
         }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(channel)
     }
 
     private fun buildNotification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)

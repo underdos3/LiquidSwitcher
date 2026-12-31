@@ -13,7 +13,7 @@ class SortOrderDialog(
 ) {
 
     fun show() {
-        val modes = ConfigManager.SortMode.values()
+        val modes = ConfigManager.SortMode.entries
         val labels = modes.map { getSortModeLabel(it) }.toTypedArray()
         val currentMode = ConfigManager.getSortMode(context)
         val currentIndex = modes.indexOf(currentMode).coerceAtLeast(0)

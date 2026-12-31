@@ -122,7 +122,7 @@ class SettingsDialogsTest {
         assertTrue(dialog.isShowing)
 
         otherFocusView.requestFocus()
-        val recencyIndex = ConfigManager.SortMode.values().indexOf(ConfigManager.SortMode.RECENCY)
+        val recencyIndex = ConfigManager.SortMode.entries.indexOf(ConfigManager.SortMode.RECENCY)
         val listView = dialog.listView
         listView.performItemClick(
             listView.getChildAt(recencyIndex),
@@ -158,7 +158,7 @@ class SettingsDialogsTest {
         sortDialog = ShadowDialog.getLatestDialog() as AlertDialog
         assertTrue(sortDialog.isShowing)
 
-        val customIndex = ConfigManager.SortMode.values().indexOf(ConfigManager.SortMode.CUSTOM)
+        val customIndex = ConfigManager.SortMode.entries.indexOf(ConfigManager.SortMode.CUSTOM)
         val listView = sortDialog.listView
         listView.performItemClick(
             listView.getChildAt(customIndex),
