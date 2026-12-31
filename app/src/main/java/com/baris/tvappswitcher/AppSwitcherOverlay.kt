@@ -177,12 +177,37 @@ class AppSwitcherOverlay(
     private var needsFullSelectionSync = true
     private var isFirstTooltipPlacement = true
 
+    private data class AppliedPreviewStyle(
+        val scalePercent: Int,
+        val transparencyPercent: Int,
+        val bottomMarginDp: Int,
+        val dimPercent: Int,
+        val showAppName: Boolean,
+        val showCountdown: Boolean,
+        val countdownDelaySec: Int,
+    )
+
+    private var activePreviewStyle: ConfigManager.DockPreviewStyle? = null
+    private var lastAppliedPreviewStyle: AppliedPreviewStyle? = null
+
     @VisibleForTesting
     internal var inflationCountForTesting: Int = 0
         private set
 
     @VisibleForTesting
     internal var springAllocationCountForTesting: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var windowManagerUpdateLayoutCountForTesting: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var populateAppsCallCountForTesting: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var countdownAnimationStartCountForTesting: Int = 0
         private set
 
     @VisibleForTesting
@@ -231,6 +256,8 @@ class AppSwitcherOverlay(
         mainHandler.post {
             mainHandler.removeCallbacks(previewDismissRunnable)
             isPreviewMode = false
+            activePreviewStyle = null
+            lastAppliedPreviewStyle = null
             cancelPendingDismiss()
             if (!isVisible || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 createAndAddView()
@@ -248,37 +275,104 @@ class AppSwitcherOverlay(
      * Shows or updates the actual switcher overlay on screen so visual setting adjustments in
      * Switcher Look reflect immediately in-place without intercepting remote navigation keys.
      */
-    fun showOrUpdatePreview(apps: List<AppInfo>) {
+    fun showOrUpdatePreview(
+        apps: List<AppInfo>,
+        style: ConfigManager.DockPreviewStyle? = null,
+    ) {
         if (apps.isEmpty()) return
 
         mainHandler.post {
             mainHandler.removeCallbacks(autoDismissRunnable)
             mainHandler.removeCallbacks(previewDismissRunnable)
-            isPreviewMode = true
+            val appsChanged = hasAppListChanged(apps)
             currentApps = apps
 
             if (!isVisible || isDismissing || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 selectedIndex = (apps.size / 2).coerceIn(0, apps.size - 1)
                 cancelPendingDismiss()
+                isPreviewMode = true
+                activePreviewStyle = style
                 createAndAddView()
                 populateApps()
                 updateSelection()
                 hideEmptyState()
-            } else {
-                overlayView?.let { applyLiveStyleUpdates(it) }
-            }
 
-            if (ConfigManager.isCountdownBarEnabled(context)) {
-                val previewSec = ConfigManager.getSwitchDelaySeconds(context).takeIf { it > 0 } ?: 2
-                startCountdownAnimation(previewSec)
+                val appliedStyle = resolvePreviewStyle()
+                lastAppliedPreviewStyle = appliedStyle
+                if (appliedStyle.showCountdown) {
+                    startCountdownAnimation(appliedStyle.countdownDelaySec)
+                } else {
+                    vDockCountdown?.animate()?.cancel()
+                    vDockCountdown?.visibility = View.GONE
+                }
             } else {
-                vDockCountdown?.animate()?.cancel()
-                vDockCountdown?.visibility = View.GONE
+                isPreviewMode = true
+                activePreviewStyle = style
+                if (appsChanged) {
+                    selectedIndex = selectedIndex.coerceIn(0, apps.size - 1)
+                }
+                overlayView?.let { applyLiveStyleUpdates(it, appsChanged = appsChanged) }
             }
 
             mainHandler.postDelayed(previewDismissRunnable, PREVIEW_AUTO_DISMISS_MS)
         }
     }
+
+    /**
+     * Updates visual properties of an already-visible preview overlay without re-fetching or
+     * re-sorting the app list.
+     */
+    fun updateLivePreviewStyle(style: ConfigManager.DockPreviewStyle? = null) {
+        mainHandler.post {
+            if (!isVisible || isDismissing || !isPreviewMode || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
+                if (currentApps.isNotEmpty()) {
+                    showOrUpdatePreview(currentApps, style)
+                }
+                return@post
+            }
+            mainHandler.removeCallbacks(autoDismissRunnable)
+            mainHandler.removeCallbacks(previewDismissRunnable)
+            activePreviewStyle = style
+            overlayView?.let { applyLiveStyleUpdates(it, appsChanged = false) }
+            mainHandler.postDelayed(previewDismissRunnable, PREVIEW_AUTO_DISMISS_MS)
+        }
+    }
+
+    private fun hasAppListChanged(apps: List<AppInfo>): Boolean {
+        if (activeHolders.size != apps.size) return true
+        for (i in apps.indices) {
+            val holder = activeHolders[i]
+            val app = apps[i]
+            if (holder.packageName != app.packageName || holder.ivOverlayAppIcon.contentDescription != app.name) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun effectiveScalePercent(): Int = (if (isPreviewMode) activePreviewStyle?.scalePercent else null) ?: ConfigManager.getDockScalePercent(context)
+
+    private fun effectiveTransparencyPercent(): Int = (if (isPreviewMode) activePreviewStyle?.transparencyPercent else null) ?: ConfigManager.getDockTransparencyPercent(context)
+
+    private fun effectiveBottomMarginDp(): Int = (if (isPreviewMode) activePreviewStyle?.bottomMarginDp else null) ?: ConfigManager.getDockBottomMarginDp(context)
+
+    private fun effectiveDimPercent(): Int = (if (isPreviewMode) activePreviewStyle?.dimPercent else null) ?: ConfigManager.getDockBackgroundDimPercent(context)
+
+    private fun effectiveShowAppName(): Boolean = (if (isPreviewMode) activePreviewStyle?.showAppName else null) ?: ConfigManager.isShowAppNameEnabled(context)
+
+    private fun effectiveCountdownEnabled(): Boolean = (if (isPreviewMode) activePreviewStyle?.countdownEnabled else null) ?: ConfigManager.isCountdownBarEnabled(context)
+
+    private fun effectiveSwitchDelaySeconds(): Int = (if (isPreviewMode) activePreviewStyle?.switchDelaySeconds else null) ?: ConfigManager.getSwitchDelaySeconds(context)
+
+    private fun resolvePreviewStyle(): AppliedPreviewStyle = AppliedPreviewStyle(
+        scalePercent = effectiveScalePercent(),
+        transparencyPercent = effectiveTransparencyPercent(),
+        bottomMarginDp = effectiveBottomMarginDp(),
+        dimPercent = effectiveDimPercent(),
+        showAppName = effectiveShowAppName(),
+        showCountdown = effectiveCountdownEnabled(),
+        countdownDelaySec = effectiveSwitchDelaySeconds().takeIf { it > 0 } ?: 2,
+    )
 
     private fun removeOverlayFromWindowManager(view: View) {
         val shouldRemove = isAddedToWindowManager || view.isAttachedToWindow
@@ -306,6 +400,8 @@ class AppSwitcherOverlay(
         isVisible = false
         isDismissing = false
         isPreviewMode = false
+        activePreviewStyle = null
+        lastAppliedPreviewStyle = null
         dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
         cancelActiveSpringsAndResetTargets()
@@ -315,6 +411,8 @@ class AppSwitcherOverlay(
         mainHandler.post {
             mainHandler.removeCallbacks(previewDismissRunnable)
             isPreviewMode = false
+            activePreviewStyle = null
+            lastAppliedPreviewStyle = null
             cancelPendingDismiss()
             if (!isVisible || (!isAddedToWindowManager && overlayView?.isAttachedToWindow != true)) {
                 createAndAddView()
@@ -401,6 +499,8 @@ class AppSwitcherOverlay(
         isVisible = false
         isDismissing = false
         isPreviewMode = false
+        activePreviewStyle = null
+        lastAppliedPreviewStyle = null
         dismissStartedAtMs = 0L
     }
 
@@ -489,21 +589,31 @@ class AppSwitcherOverlay(
         isVisible = false
         isDismissing = false
         isPreviewMode = false
+        activePreviewStyle = null
+        lastAppliedPreviewStyle = null
         dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
         onComplete?.invoke()
     }
 
-    private fun shouldShowCountdownBar(): Boolean = ConfigManager.isCountdownBarEnabled(context) &&
-        (isPreviewMode || ConfigManager.getSwitchDelaySeconds(context) > 0)
+    private fun shouldShowCountdownBar(): Boolean = effectiveCountdownEnabled() &&
+        (isPreviewMode || effectiveSwitchDelaySeconds() > 0)
 
     private fun applyOverlayMetrics(view: View) {
         val density = context.resources.displayMetrics.density
-        val scale = ConfigManager.getDockScalePercent(context) / 100f
-        val bottomMarginDp = ConfigManager.getDockBottomMarginDp(context)
+        val scalePercent = effectiveScalePercent()
+        val scale = scalePercent / 100f
+        val bottomMarginDp = effectiveBottomMarginDp()
 
         val flDockPill = view.findViewById<LiquidDockView>(R.id.flDockPill)
-        flDockPill?.refreshCustomization()
+        if (isPreviewMode) {
+            flDockPill?.refreshCustomization(
+                scalePercent = scalePercent,
+                transparencyPercent = effectiveTransparencyPercent(),
+            )
+        } else {
+            flDockPill?.refreshCustomization()
+        }
 
         val cornerPad = (24f * density * scale).toInt()
         hsvOverlay?.setPadding(cornerPad, 0, cornerPad, 0)
@@ -515,7 +625,7 @@ class AppSwitcherOverlay(
             (12f * density * scale).toInt(),
         )
 
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showAppName = effectiveShowAppName()
         val showCountdown = shouldShowCountdownBar()
         if (showAppName || showCountdown) {
             val tooltipParams = llDockTooltipContainer?.layoutParams as? android.view.ViewGroup.MarginLayoutParams
@@ -576,30 +686,116 @@ class AppSwitcherOverlay(
         context.createDisplayContext(display).getSystemService(Context.WINDOW_SERVICE) as WindowManager
     } ?: windowManager
 
-    private fun applyLiveStyleUpdates(view: View) {
-        applyOverlayMetrics(view)
-        val dimPercent = ConfigManager.getDockBackgroundDimPercent(context)
-        val primaryDisplay = getPrimaryDisplay()
-        try {
-            if (view.isAttachedToWindow) {
-                getTargetWindowManager(primaryDisplay).updateViewLayout(
-                    view,
-                    buildLayoutParams(dimPercent, primaryDisplay),
-                )
+    private fun applyLiveStyleUpdates(
+        view: View,
+        appsChanged: Boolean,
+    ) {
+        val nextStyle = resolvePreviewStyle()
+        val prevStyle = lastAppliedPreviewStyle
+        val scaleChanged = prevStyle == null || prevStyle.scalePercent != nextStyle.scalePercent
+        val transparencyChanged = prevStyle == null || prevStyle.transparencyPercent != nextStyle.transparencyPercent
+        val marginChanged = prevStyle == null || prevStyle.bottomMarginDp != nextStyle.bottomMarginDp
+        val dimChanged = prevStyle == null || prevStyle.dimPercent != nextStyle.dimPercent
+        val appNameChanged = prevStyle == null || prevStyle.showAppName != nextStyle.showAppName
+        val countdownChanged =
+            prevStyle == null ||
+                prevStyle.showCountdown != nextStyle.showCountdown ||
+                prevStyle.countdownDelaySec != nextStyle.countdownDelaySec
+
+        val density = context.resources.displayMetrics.density
+        val scale = nextStyle.scalePercent / 100f
+        val flDockPill = view.findViewById<LiquidDockView>(R.id.flDockPill)
+
+        if (scaleChanged || transparencyChanged) {
+            flDockPill?.refreshCustomization(
+                scalePercent = nextStyle.scalePercent,
+                transparencyPercent = nextStyle.transparencyPercent,
+            )
+        }
+
+        if (scaleChanged) {
+            val cornerPad = (24f * density * scale).toInt()
+            hsvOverlay?.setPadding(cornerPad, 0, cornerPad, 0)
+            flDockPill?.setPadding(
+                (26f * density * scale).toInt(),
+                (12f * density * scale).toInt(),
+                (26f * density * scale).toInt(),
+                (12f * density * scale).toInt(),
+            )
+        }
+
+        if (scaleChanged || appNameChanged || countdownChanged) {
+            if (nextStyle.showAppName || nextStyle.showCountdown) {
+                val tooltipParams = llDockTooltipContainer?.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                tooltipParams?.bottomMargin = (20f * density * scale).toInt()
+                llDockTooltipContainer?.layoutParams = tooltipParams
+            } else {
+                llDockTooltipContainer?.visibility = View.GONE
             }
-        } catch (e: Exception) {
-            Log.w("AppSwitcherOverlay", "Failed to update live overlay layout params: ${e.message}")
         }
-        populateApps()
-        updateSelection()
-        activeHolders.getOrNull(selectedIndex)?.rootView?.post {
-            syncTooltipPosition(animate = false)
+
+        if (marginChanged) {
+            view.setPadding(
+                view.paddingLeft,
+                (56f * density).toInt(),
+                view.paddingRight,
+                (nextStyle.bottomMarginDp * density).toInt(),
+            )
         }
+
+        if (dimChanged) {
+            val primaryDisplay = getPrimaryDisplay()
+            try {
+                if (view.isAttachedToWindow || isAddedToWindowManager) {
+                    getTargetWindowManager(primaryDisplay).updateViewLayout(
+                        view,
+                        buildLayoutParams(nextStyle.dimPercent, primaryDisplay),
+                    )
+                    windowManagerUpdateLayoutCountForTesting++
+                }
+            } catch (e: Exception) {
+                Log.w("AppSwitcherOverlay", "Failed to update live overlay layout params: ${e.message}")
+            }
+        }
+
+        if (appsChanged || scaleChanged) {
+            populateApps()
+            updateSelection()
+            activeHolders.getOrNull(selectedIndex)?.rootView?.post {
+                syncTooltipPosition(animate = false)
+            }
+        } else if (appNameChanged || countdownChanged) {
+            val currentApp = currentApps.getOrNull(selectedIndex)
+            val tooltip = tvDockTooltip
+            val tooltipContainer = llDockTooltipContainer
+            if ((nextStyle.showAppName || nextStyle.showCountdown) && currentApp != null && tooltip != null && tooltipContainer != null) {
+                tooltip.visibility = if (nextStyle.showAppName) View.VISIBLE else View.GONE
+                tooltip.text = currentApp.name
+                tooltipContainer.visibility = View.VISIBLE
+                tooltipContainer.alpha = 1.0f
+                activeHolders.getOrNull(selectedIndex)?.rootView?.post {
+                    syncTooltipPosition(animate = false)
+                }
+            } else {
+                tooltipContainer?.visibility = View.GONE
+            }
+        }
+
+        if (countdownChanged || (nextStyle.showCountdown && appNameChanged)) {
+            if (nextStyle.showCountdown) {
+                startCountdownAnimation(nextStyle.countdownDelaySec)
+            } else {
+                vDockCountdown?.animate()?.cancel()
+                vDockCountdown?.visibility = View.GONE
+            }
+        }
+
+        lastAppliedPreviewStyle = nextStyle
     }
 
     private fun createAndAddView() {
         val density = context.resources.displayMetrics.density
-        val dimPercent = ConfigManager.getDockBackgroundDimPercent(context)
+        val dimPercent = effectiveDimPercent()
 
         val view =
             overlayView ?: LayoutInflater.from(context).inflate(R.layout.layout_switcher_overlay, null).also {
@@ -611,7 +807,7 @@ class AppSwitcherOverlay(
                 llApps = it.findViewById(R.id.llOverlayApps)
 
                 hsvOverlay?.setOnScrollChangeListener { _, _, _, _, _ ->
-                    if (ConfigManager.isShowAppNameEnabled(context) || shouldShowCountdownBar()) {
+                    if (effectiveShowAppName() || shouldShowCountdownBar()) {
                         syncTooltipPosition(animate = false)
                     }
                 }
@@ -624,6 +820,8 @@ class AppSwitcherOverlay(
                             if (isVisible && !isDismissing) {
                                 isVisible = false
                                 isPreviewMode = false
+                                activePreviewStyle = null
+                                lastAppliedPreviewStyle = null
                                 isAddedToWindowManager = false
                                 attachedWindowManager = null
                                 mainHandler.removeCallbacks(autoDismissRunnable)
@@ -748,8 +946,9 @@ class AppSwitcherOverlay(
 
     private fun populateApps() {
         val container = llApps ?: return
+        populateAppsCallCountForTesting++
 
-        val scalePercent = ConfigManager.getDockScalePercent(context)
+        val scalePercent = effectiveScalePercent()
         val scale = scalePercent / 100f
         val density = context.resources.displayMetrics.density
         val iconSize = (66f * density * scale).toInt()
@@ -808,7 +1007,8 @@ class AppSwitcherOverlay(
             flIcon.pivotX = iconSize / 2f
             flIcon.pivotY = iconSize * 0.95f
 
-            if (holder.packageName != app.packageName) {
+            val packageChanged = holder.packageName != app.packageName
+            if (packageChanged) {
                 holder.packageName = app.packageName
                 itemView.tag = app.packageName
                 listOrScaleChanged = true
@@ -818,7 +1018,9 @@ class AppSwitcherOverlay(
             if (ivIcon.contentDescription != app.name) {
                 ivIcon.contentDescription = app.name
             }
-            AppRepository.bindAppIcon(ivIcon, app)
+            if (packageChanged || ivIcon.drawable == null) {
+                AppRepository.bindAppIcon(ivIcon, app)
+            }
         }
 
         lastPopulatedScalePercent = scalePercent
@@ -913,9 +1115,9 @@ class AppSwitcherOverlay(
         val selectedHolder = activeHolders.getOrNull(selectedIndex)
         val selectedView = selectedHolder?.rootView
         val density = context.resources.displayMetrics.density
-        val scalePercent = ConfigManager.getDockScalePercent(context)
+        val scalePercent = effectiveScalePercent()
         val scale = scalePercent / 100f
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showAppName = effectiveShowAppName()
         val showCountdown = shouldShowCountdownBar()
 
         // Update floating dock tooltip text & position
@@ -982,7 +1184,7 @@ class AppSwitcherOverlay(
     }
 
     private fun syncTooltipPosition(animate: Boolean) {
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        val showAppName = effectiveShowAppName()
         val showCountdown = shouldShowCountdownBar()
         if (!showAppName && !showCountdown) return
         val container = llDockTooltipContainer ?: return
@@ -1023,7 +1225,8 @@ class AppSwitcherOverlay(
 
     private fun startCountdownAnimation(delaySec: Int) {
         val countdownView = vDockCountdown ?: return
-        val showAppName = ConfigManager.isShowAppNameEnabled(context)
+        countdownAnimationStartCountForTesting++
+        val showAppName = effectiveShowAppName()
         val density = context.resources.displayMetrics.density
 
         countdownView.visibility = View.VISIBLE

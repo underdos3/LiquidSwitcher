@@ -9,8 +9,11 @@ import android.content.IntentFilter
 import android.graphics.Outline
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -55,9 +58,40 @@ class MainActivity : AppCompatActivity() {
     private var isUpdatingUi = false
     internal var isServiceBoundProvider: () -> Boolean = { KeyInterceptorService.instance != null }
     private var lastRenderedPreviewSignature: List<Pair<String, String>>? = null
+    private var lastInlineDockPreviewSignature: Pair<List<Pair<String, String>>, Int>? = null
+    private var lastInlineDockPreviewScalePercent: Int? = null
+    private var lastInlineDockPreviewTransparencyPercent: Int? = null
+
+    private val sliderHandler = Handler(Looper.getMainLooper())
+    private var pendingDockScalePercent: Int? = null
+    private var pendingDockTransparencyPercent: Int? = null
+    private var pendingDockBottomMarginDp: Int? = null
+    private var pendingDockBackgroundDimPercent: Int? = null
+    private var isPreviewFrameScheduled = false
+
+    private val previewFrameCallback =
+        Choreographer.FrameCallback {
+            isPreviewFrameScheduled = false
+            if (!isFinishing && !isDestroyed) {
+                triggerDockPreview()
+            }
+        }
+
+    private val pendingSliderFlushRunnable =
+        Runnable {
+            flushPendingSliderValues()
+        }
 
     @VisibleForTesting
     internal var inlinePreviewRebuildCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var dockPreviewDispatchCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var inlineDockPreviewIconsRebuildCount: Int = 0
         private set
 
     private val appsLoadedListener: () -> Unit = {
@@ -137,6 +171,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cancelPendingPreviewFrame()
+        sliderHandler.removeCallbacks(pendingSliderFlushRunnable)
         AppRepository.removeListener(appsLoadedListener)
         super.onDestroy()
     }
@@ -360,12 +396,18 @@ class MainActivity : AppCompatActivity() {
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
                     onProgress = { value, fromUser ->
-                        val percent = 60 + value
-                        ConfigManager.setDockScalePercent(this@MainActivity, percent)
+                        val percent = (60 + value).coerceIn(60, 140)
                         binding.paneDockSizing.rowDockSize.rowValue.text = getDockSizeLabel(percent)
-                        if (fromUser && !isUpdatingUi) {
-                            triggerDockPreview()
+                        if (!isUpdatingUi) {
+                            pendingDockScalePercent = percent
+                            schedulePendingSliderFlush()
+                            if (fromUser) {
+                                scheduleCoalescedDockPreview()
+                            }
                         }
+                    },
+                    onStopTracking = {
+                        flushPendingSliderValues()
                     },
                 )
             }
@@ -375,11 +417,18 @@ class MainActivity : AppCompatActivity() {
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
                     onProgress = { value, fromUser ->
-                        ConfigManager.setDockTransparencyPercent(this@MainActivity, value)
-                        binding.paneDockSizing.rowDockTransparency.rowValue.text = getDockTransparencyLabel(value)
-                        if (fromUser && !isUpdatingUi) {
-                            triggerDockPreview()
+                        val percent = value.coerceIn(0, 90)
+                        binding.paneDockSizing.rowDockTransparency.rowValue.text = getDockTransparencyLabel(percent)
+                        if (!isUpdatingUi) {
+                            pendingDockTransparencyPercent = percent
+                            schedulePendingSliderFlush()
+                            if (fromUser) {
+                                scheduleCoalescedDockPreview()
+                            }
                         }
+                    },
+                    onStopTracking = {
+                        flushPendingSliderValues()
                     },
                 )
             }
@@ -389,11 +438,18 @@ class MainActivity : AppCompatActivity() {
                 keyProgressIncrement = 4
                 setOnSeekBarChangeListener(
                     onProgress = { value, fromUser ->
-                        ConfigManager.setDockBottomMarginDp(this@MainActivity, value)
-                        binding.paneDockSizing.rowDockMargin.rowValue.text = getDockMarginLabel(value)
-                        if (fromUser && !isUpdatingUi) {
-                            triggerDockPreview()
+                        val marginDp = value.coerceIn(0, 72)
+                        binding.paneDockSizing.rowDockMargin.rowValue.text = getDockMarginLabel(marginDp)
+                        if (!isUpdatingUi) {
+                            pendingDockBottomMarginDp = marginDp
+                            schedulePendingSliderFlush()
+                            if (fromUser) {
+                                scheduleCoalescedDockPreview()
+                            }
                         }
+                    },
+                    onStopTracking = {
+                        flushPendingSliderValues()
                     },
                 )
             }
@@ -403,11 +459,18 @@ class MainActivity : AppCompatActivity() {
                 keyProgressIncrement = 5
                 setOnSeekBarChangeListener(
                     onProgress = { value, fromUser ->
-                        ConfigManager.setDockBackgroundDimPercent(this@MainActivity, value)
-                        binding.paneDockSizing.rowDockDim.rowValue.text = getDockDimLabel(value)
-                        if (fromUser && !isUpdatingUi) {
-                            triggerDockPreview()
+                        val dimPercent = value.coerceIn(0, 80)
+                        binding.paneDockSizing.rowDockDim.rowValue.text = getDockDimLabel(dimPercent)
+                        if (!isUpdatingUi) {
+                            pendingDockBackgroundDimPercent = dimPercent
+                            schedulePendingSliderFlush()
+                            if (fromUser) {
+                                scheduleCoalescedDockPreview()
+                            }
                         }
+                    },
+                    onStopTracking = {
+                        flushPendingSliderValues()
                     },
                 )
             }
@@ -737,6 +800,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        flushPendingSliderValues()
+        cancelPendingPreviewFrame()
         KeyInterceptorService.dismissLivePreview()
         try {
             unregisterReceiver(keyReceiver)
@@ -950,19 +1015,19 @@ class MainActivity : AppCompatActivity() {
                 rowCountdown.rowSwitch.setChecked(countdownEnabled, false)
                 updateCountdownRowState(ConfigManager.getSwitchDelaySeconds(this@MainActivity) > 0)
 
-                val dockScale = ConfigManager.getDockScalePercent(this@MainActivity)
+                val dockScale = effectiveDockScalePercent()
                 rowDockSize.rowSeekBar.progress = dockScale - 60
                 rowDockSize.rowValue.text = getDockSizeLabel(dockScale)
 
-                val dockTrans = ConfigManager.getDockTransparencyPercent(this@MainActivity)
+                val dockTrans = effectiveDockTransparencyPercent()
                 rowDockTransparency.rowSeekBar.progress = dockTrans
                 rowDockTransparency.rowValue.text = getDockTransparencyLabel(dockTrans)
 
-                val dockMargin = ConfigManager.getDockBottomMarginDp(this@MainActivity)
+                val dockMargin = effectiveDockBottomMarginDp()
                 rowDockMargin.rowSeekBar.progress = dockMargin
                 rowDockMargin.rowValue.text = getDockMarginLabel(dockMargin)
 
-                val dockDim = ConfigManager.getDockBackgroundDimPercent(this@MainActivity)
+                val dockDim = effectiveDockBackgroundDimPercent()
                 rowDockDim.rowSeekBar.progress = dockDim
                 rowDockDim.rowValue.text = getDockDimLabel(dockDim)
             }
@@ -972,10 +1037,69 @@ class MainActivity : AppCompatActivity() {
         updateInlineDockPreviewVisibility()
     }
 
+    private fun effectiveDockScalePercent(): Int = pendingDockScalePercent ?: ConfigManager.getDockScalePercent(this)
+
+    private fun effectiveDockTransparencyPercent(): Int = pendingDockTransparencyPercent ?: ConfigManager.getDockTransparencyPercent(this)
+
+    private fun effectiveDockBottomMarginDp(): Int = pendingDockBottomMarginDp ?: ConfigManager.getDockBottomMarginDp(this)
+
+    private fun effectiveDockBackgroundDimPercent(): Int = pendingDockBackgroundDimPercent ?: ConfigManager.getDockBackgroundDimPercent(this)
+
+    private fun currentDockPreviewStyle(): ConfigManager.DockPreviewStyle = ConfigManager.DockPreviewStyle(
+        scalePercent = effectiveDockScalePercent(),
+        transparencyPercent = effectiveDockTransparencyPercent(),
+        bottomMarginDp = effectiveDockBottomMarginDp(),
+        dimPercent = effectiveDockBackgroundDimPercent(),
+        showAppName = ConfigManager.isShowAppNameEnabled(this),
+        countdownEnabled = ConfigManager.isCountdownBarEnabled(this),
+        switchDelaySeconds = ConfigManager.getSwitchDelaySeconds(this),
+    )
+
+    private fun scheduleCoalescedDockPreview() {
+        if (!isPreviewFrameScheduled) {
+            isPreviewFrameScheduled = true
+            Choreographer.getInstance().postFrameCallback(previewFrameCallback)
+        }
+    }
+
+    private fun cancelPendingPreviewFrame() {
+        if (isPreviewFrameScheduled) {
+            isPreviewFrameScheduled = false
+            Choreographer.getInstance().removeFrameCallback(previewFrameCallback)
+        }
+    }
+
+    private fun schedulePendingSliderFlush() {
+        sliderHandler.removeCallbacks(pendingSliderFlushRunnable)
+        sliderHandler.postDelayed(pendingSliderFlushRunnable, SLIDER_IDLE_FLUSH_DELAY_MS)
+    }
+
+    internal fun flushPendingSliderValues() {
+        sliderHandler.removeCallbacks(pendingSliderFlushRunnable)
+        val scale = pendingDockScalePercent
+        val trans = pendingDockTransparencyPercent
+        val margin = pendingDockBottomMarginDp
+        val dim = pendingDockBackgroundDimPercent
+        if (scale == null && trans == null && margin == null && dim == null) return
+
+        pendingDockScalePercent = null
+        pendingDockTransparencyPercent = null
+        pendingDockBottomMarginDp = null
+        pendingDockBackgroundDimPercent = null
+        ConfigManager.setDockStyle(
+            context = this,
+            scalePercent = scale,
+            transparencyPercent = trans,
+            bottomMarginDp = margin,
+            dimPercent = dim,
+        )
+    }
+
     private fun triggerDockPreview() {
+        dockPreviewDispatchCount++
         if (KeyInterceptorService.instance != null) {
             binding.paneDockSizing.inlineDockPreviewCard.visibility = View.GONE
-            KeyInterceptorService.triggerLivePreview(this)
+            KeyInterceptorService.triggerLivePreview(this, currentDockPreviewStyle())
         } else {
             updateInlineDockPreview()
         }
@@ -993,10 +1117,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateInlineDockPreview() {
         val density = resources.displayMetrics.density
-        val scalePercent = ConfigManager.getDockScalePercent(this)
+        val scalePercent = effectiveDockScalePercent()
+        val transparencyPercent = effectiveDockTransparencyPercent()
         val scaleFactor = (scalePercent / 100f).coerceIn(0.6f, 1.4f)
-        val marginDp = ConfigManager.getDockBottomMarginDp(this)
-        val dimPercent = ConfigManager.getDockBackgroundDimPercent(this)
+        val marginDp = effectiveDockBottomMarginDp()
+        val dimPercent = effectiveDockBackgroundDimPercent()
         val showAppName = ConfigManager.isShowAppNameEnabled(this)
         val showCountdown = ConfigManager.isCountdownBarEnabled(this)
 
@@ -1008,8 +1133,9 @@ class MainActivity : AppCompatActivity() {
 
             // Bottom margin scaled proportionally for the inline preview stage
             val dockParams = llInlinePreviewDockContainer.layoutParams as? ViewGroup.MarginLayoutParams
-            if (dockParams != null) {
-                dockParams.bottomMargin = (marginDp * 0.35f * density).toInt()
+            val targetBottomMargin = (marginDp * 0.35f * density).toInt()
+            if (dockParams != null && dockParams.bottomMargin != targetBottomMargin) {
+                dockParams.bottomMargin = targetBottomMargin
                 llInlinePreviewDockContainer.layoutParams = dockParams
             }
 
@@ -1026,11 +1152,24 @@ class MainActivity : AppCompatActivity() {
             // Scale & LiquidDockView glass transparency
             flInlinePreviewDockPill.scaleX = scaleFactor
             flInlinePreviewDockPill.scaleY = scaleFactor
-            flInlinePreviewDockPill.refreshCustomization()
-            flInlinePreviewDockPill.invalidate()
+            if (scalePercent != lastInlineDockPreviewScalePercent ||
+                transparencyPercent != lastInlineDockPreviewTransparencyPercent
+            ) {
+                lastInlineDockPreviewScalePercent = scalePercent
+                lastInlineDockPreviewTransparencyPercent = transparencyPercent
+                flInlinePreviewDockPill.refreshCustomization(
+                    scalePercent = scalePercent,
+                    transparencyPercent = transparencyPercent,
+                )
+                flInlinePreviewDockPill.invalidate()
+            }
 
-            // Populate compact icon row
-            populateInlinePreviewIcons(previewApps, selectedIndex, density)
+            // Populate compact icon row only when preview apps or selected index changed
+            val signature = previewApps.map { it.packageName to it.name } to selectedIndex
+            if (signature != lastInlineDockPreviewSignature || llInlinePreviewIcons.childCount == 0) {
+                lastInlineDockPreviewSignature = signature
+                populateInlinePreviewIcons(previewApps, selectedIndex, density)
+            }
         }
     }
 
@@ -1039,6 +1178,7 @@ class MainActivity : AppCompatActivity() {
         selectedIndex: Int,
         density: Float,
     ) {
+        inlineDockPreviewIconsRebuildCount++
         val container = binding.paneDockSizing.llInlinePreviewIcons
         container.removeAllViews()
 
@@ -1485,6 +1625,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val KEY_ACTIVE_TAB = "active_tab"
         private const val TAB_SWITCHER_LOOK = 2
+        internal const val SLIDER_IDLE_FLUSH_DELAY_MS = 150L
 
         internal fun resolveServiceHealthState(
             isEnabledInSettings: Boolean,
@@ -1499,7 +1640,10 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private fun SeekBar.setOnSeekBarChangeListener(onProgress: (Int, Boolean) -> Unit) {
+private fun SeekBar.setOnSeekBarChangeListener(
+    onProgress: (Int, Boolean) -> Unit,
+    onStopTracking: () -> Unit = {},
+) {
     setOnSeekBarChangeListener(
         object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(
@@ -1512,7 +1656,9 @@ private fun SeekBar.setOnSeekBarChangeListener(onProgress: (Int, Boolean) -> Uni
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
 
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                onStopTracking()
+            }
         },
     )
 }

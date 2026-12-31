@@ -17,6 +17,7 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import androidx.annotation.VisibleForTesting
 
 /**
  * A custom FrameLayout that renders a fluid translucent dock tray.
@@ -110,7 +111,20 @@ constructor(
         }
     }
 
-    fun refreshCustomization() {
+    private var overrideScalePercent: Int? = null
+    private var overrideTransparencyPercent: Int? = null
+
+    @VisibleForTesting
+    internal var refreshCustomizationCountForTesting: Int = 0
+        private set
+
+    fun refreshCustomization(
+        scalePercent: Int? = null,
+        transparencyPercent: Int? = null,
+    ) {
+        overrideScalePercent = scalePercent
+        overrideTransparencyPercent = transparencyPercent
+        refreshCustomizationCountForTesting++
         if (width > 0 && height > 0) {
             updateGeometryAndShaders(width, height)
             invalidate()
@@ -135,8 +149,8 @@ constructor(
         val fw = w.toFloat()
         val fh = h.toFloat()
 
-        val scaleFactor = ConfigManager.getDockScalePercent(context) / 100f
-        val transPercent = ConfigManager.getDockTransparencyPercent(context)
+        val scaleFactor = (overrideScalePercent ?: ConfigManager.getDockScalePercent(context)) / 100f
+        val transPercent = overrideTransparencyPercent ?: ConfigManager.getDockTransparencyPercent(context)
         val opacity = (1f - (transPercent / 100f)).coerceIn(0.06f, 1.0f)
 
         cornerRadius = 32f * density * scaleFactor
