@@ -238,12 +238,11 @@ class AppRepositoryAsyncIconTest {
         // Simulate realistic 2ms per-icon IPC/bitmap decode cost
         TrackingPackageManagerShadow.simulatedDelayMs = 2L
 
-        // Baseline: synchronous main-thread getAppIcon (old behavior)
+        // Baseline: synchronous main-thread PackageManager icon decode loop (old behavior)
         TrackingPackageManagerShadow.resetCounters()
         val syncStartNs = System.nanoTime()
         for (app in apps) {
-            @Suppress("DEPRECATION")
-            AppRepository.getAppIcon(activity, app)
+            activity.packageManager.getApplicationIcon(app.packageName)
         }
         val syncElapsedMs = (System.nanoTime() - syncStartNs) / 1_000_000.0
         val syncMainThreadCalls = TrackingPackageManagerShadow.mainThreadCalls.get()

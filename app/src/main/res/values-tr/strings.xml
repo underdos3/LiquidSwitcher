@@ -166,8 +166,6 @@
     <string name="delay_label_manual">Manuel (Geçiş için OK Tuşuna Basın)</string>
     <string name="delay_label_1s">1 saniye</string>
     <string name="delay_label_ns">%1$d saniye</string>
-    <string name="delay_short_manual">Manuel</string>
-    <string name="delay_short_ns">%1$d sn</string>
 
     <!-- Uninstalled App -->
     <string name="app_uninstalled_fmt">%1$s (Kaldırılmış)</string>

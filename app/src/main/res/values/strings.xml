@@ -185,8 +185,6 @@
     <string name="delay_label_manual">Manual (Press OK to Switch)</string>
     <string name="delay_label_1s">1 second</string>
     <string name="delay_label_ns">%1$d seconds</string>
-    <string name="delay_short_manual">Manual</string>
-    <string name="delay_short_ns">%1$ds</string>
 
     <!-- Uninstalled App -->
     <string name="app_uninstalled_fmt">%1$s (Uninstalled)</string>

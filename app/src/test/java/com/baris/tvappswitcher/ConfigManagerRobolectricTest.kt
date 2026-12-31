@@ -30,10 +30,6 @@ class ConfigManagerRobolectricTest {
         assertEquals("Manual (Press OK to Switch)", ConfigManager.getSwitchDelayLabel(context, 0))
         assertEquals("1 second", ConfigManager.getSwitchDelayLabel(context, 1))
         assertEquals("3 seconds", ConfigManager.getSwitchDelayLabel(context, 3))
-
-        assertEquals("Manual", ConfigManager.getSwitchDelayShortLabel(context, 0))
-        assertEquals("1s", ConfigManager.getSwitchDelayShortLabel(context, 1))
-        assertEquals("4s", ConfigManager.getSwitchDelayShortLabel(context, 4))
     }
 
     @Test
