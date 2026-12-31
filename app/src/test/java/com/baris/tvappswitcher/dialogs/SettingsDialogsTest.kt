@@ -280,6 +280,114 @@ class SettingsDialogsTest {
         assertNull(ShadowToast.getLatestToast())
     }
 
+    @Test
+    fun excludedAppsDialog_emptyAppListShowsToastAndDoesNotOpenDialog() {
+        var dismissCount = 0
+        ExcludedAppsDialog(activity) { dismissCount++ }.show()
+
+        assertNull(ShadowDialog.getLatestDialog())
+        assertEquals(activity.getString(R.string.no_apps_found), ShadowToast.getTextOfLatestToast())
+        assertEquals(0, dismissCount)
+    }
+
+    @Test
+    fun excludedAppsDialog_summaryZeroSingularPluralAndAllowsSavingZeroItemsWithoutToast() {
+        setCachedApps(
+            listOf(
+                AppInfo(packageName = "com.example.alpha", name = "Alpha"),
+                AppInfo(packageName = "com.example.beta", name = "Beta"),
+            ),
+        )
+        ConfigManager.setExcludedKeyPackages(activity, setOf("com.example.alpha"))
+
+        var dismissCount = 0
+        ExcludedAppsDialog(activity) { dismissCount++ }.show()
+
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.isShowing)
+
+        val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val decorView = dialog.window!!.decorView
+        val summaryView = findTextViewByText(decorView, activity.getString(R.string.excluded_apps_summary_one))
+        val selectAllButton = findButtonByText(decorView, activity.getString(R.string.select_all))
+        val deselectAllButton = findButtonByText(decorView, activity.getString(R.string.deselect_all))
+
+        assertTrue(saveButton.isEnabled)
+        assertNull(ShadowToast.getLatestToast())
+
+        val recyclerView = findRecyclerView(decorView)
+        val adapter = recyclerView.adapter!!
+        val holder0 = adapter.onCreateViewHolder(recyclerView, 0)
+        adapter.onBindViewHolder(holder0, 0)
+        val holder1 = adapter.onCreateViewHolder(recyclerView, 0)
+        adapter.onBindViewHolder(holder1, 1)
+        assertEquals(
+            activity.getString(R.string.exclusion_status_excluded),
+            holder0.itemView.findViewById<TextView>(R.id.tvVisStatus).text.toString(),
+        )
+        assertEquals(
+            activity.getString(R.string.exclusion_status_active),
+            holder1.itemView.findViewById<TextView>(R.id.tvVisStatus).text.toString(),
+        )
+
+        selectAllButton.performClick()
+        assertTrue(saveButton.isEnabled)
+        assertEquals(activity.getString(R.string.excluded_apps_summary_fmt, 2), summaryView.text.toString())
+
+        deselectAllButton.performClick()
+        assertTrue(saveButton.isEnabled)
+        assertEquals(activity.getString(R.string.excluded_apps_summary_none), summaryView.text.toString())
+
+        otherFocusView.requestFocus()
+        saveButton.performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(emptySet<String>(), ConfigManager.getExcludedKeyPackages(activity))
+        assertNull(ShadowToast.getLatestToast())
+        assertEquals(1, dismissCount)
+        assertTrue(previousFocusView.hasFocus())
+    }
+
+    @Test
+    fun excludedAppsDialog_cancelRestoresFocusAndCallsOnDismissOnceWithoutSaving() {
+        setCachedApps(
+            listOf(
+                AppInfo(packageName = "com.example.alpha", name = "Alpha"),
+            ),
+        )
+        ConfigManager.setExcludedKeyPackages(activity, setOf("com.example.alpha"))
+
+        var dismissCount = 0
+        ExcludedAppsDialog(activity) { dismissCount++ }.show()
+
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val decorView = dialog.window!!.decorView
+        val deselectAllButton = findButtonByText(decorView, activity.getString(R.string.deselect_all))
+        deselectAllButton.performClick()
+
+        otherFocusView.requestFocus()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(setOf("com.example.alpha"), ConfigManager.getExcludedKeyPackages(activity))
+        assertEquals(1, dismissCount)
+        assertTrue(previousFocusView.hasFocus())
+        assertNull(ShadowToast.getLatestToast())
+    }
+
+    private fun findRecyclerView(root: View): androidx.recyclerview.widget.RecyclerView {
+        val matches = mutableListOf<androidx.recyclerview.widget.RecyclerView>()
+        collectViews(root) { view ->
+            if (view is androidx.recyclerview.widget.RecyclerView) {
+                matches.add(view)
+            }
+        }
+        assertEquals("Expected single RecyclerView", 1, matches.size)
+        return matches.first()
+    }
+
     private fun setCachedApps(apps: List<AppInfo>) {
         val cachedField = AppRepository::class.java.getDeclaredField("cachedAllApps")
         cachedField.isAccessible = true

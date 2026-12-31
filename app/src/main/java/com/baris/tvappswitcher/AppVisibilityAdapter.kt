@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.appcompat.widget.AppCompatCheckBox
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -12,6 +13,8 @@ import androidx.recyclerview.widget.RecyclerView
 class AppVisibilityAdapter(
     private val apps: List<AppInfo>,
     private val enabledPackages: MutableSet<String>,
+    @param:StringRes private val checkedStatusRes: Int = R.string.visibility_status_visible,
+    @param:StringRes private val uncheckedStatusRes: Int = R.string.visibility_status_hidden,
     private val onCountChanged: () -> Unit,
 ) : RecyclerView.Adapter<AppVisibilityAdapter.ViewHolder>() {
     class ViewHolder(
@@ -70,10 +73,10 @@ class AppVisibilityAdapter(
     ) {
         val context = tvStatus.context
         if (isChecked) {
-            tvStatus.text = context.getString(R.string.visibility_status_visible)
+            tvStatus.text = context.getString(checkedStatusRes)
             tvStatus.setTextColor(ContextCompat.getColor(context, R.color.accent_primary))
         } else {
-            tvStatus.text = context.getString(R.string.visibility_status_hidden)
+            tvStatus.text = context.getString(uncheckedStatusRes)
             tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_muted))
         }
     }
