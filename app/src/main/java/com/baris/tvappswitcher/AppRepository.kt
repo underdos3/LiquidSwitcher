@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.res.Resources
@@ -18,6 +19,7 @@ import android.util.Log
 import android.util.LruCache
 import android.widget.ImageView
 import androidx.annotation.VisibleForTesting
+import androidx.annotation.WorkerThread
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -52,6 +54,9 @@ object AppRepository {
 
     @Volatile
     private var cachedAllApps: List<AppInfo> = emptyList()
+
+    @Volatile
+    private var cachedAppsByPackage: Map<String, AppInfo> = emptyMap()
 
     @Volatile
     private var cachedResolveInfos: Map<String, ResolveInfo> = emptyMap()
@@ -103,6 +108,7 @@ object AppRepository {
 
     private data class LoadedAppsResult(
         val apps: List<AppInfo>,
+        val appsByPackage: Map<String, AppInfo>,
         val resolveInfos: Map<String, ResolveInfo>,
     )
 
@@ -189,9 +195,38 @@ object AppRepository {
 
     fun getCachedApps(): List<AppInfo> = cachedAllApps
 
+    fun getCachedApp(packageName: String): AppInfo? = cachedAppsByPackage[packageName]
+
     fun getCachedFilteredAndSortedApps(context: Context): List<AppInfo> = filterAndSortApps(context, cachedAllApps)
 
+    fun getAllAppsAsync(
+        context: Context,
+        onLoaded: (List<AppInfo>) -> Unit,
+    ) {
+        if (!isInitialized.get()) {
+            init(context)
+        }
+        if (hasLoadedOnce) {
+            onLoaded(cachedAllApps)
+            return
+        }
+        startOrJoinScan(
+            appContext = context.applicationContext,
+            pm = context.packageManager,
+            onComplete = { onLoaded(cachedAllApps) },
+            onlyIfNotLoaded = true,
+        )
+    }
+
+    @WorkerThread
     fun getAllApps(context: Context): List<AppInfo> {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            val message = "AppRepository.getAllApps() must not be called on the main thread; use getAllAppsAsync() or getCachedApp()."
+            if (isDebuggable(context)) {
+                throw IllegalStateException(message)
+            }
+            Log.w(TAG, message)
+        }
         if (!isInitialized.get()) {
             init(context)
         }
@@ -205,6 +240,12 @@ object AppRepository {
             Log.e(TAG, "Interrupted while awaiting in-flight app scan", e)
             cachedAllApps
         }
+    }
+
+    private fun isDebuggable(context: Context): Boolean = try {
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    } catch (_: Exception) {
+        false
     }
 
     private fun filterAndSortApps(
@@ -232,22 +273,35 @@ object AppRepository {
         appContext: Context,
         pm: PackageManager,
         onComplete: (() -> Unit)?,
+        onlyIfNotLoaded: Boolean = false,
     ): CompletableFuture<List<AppInfo>> {
+        var invokeImmediately = false
         val shouldStartScan: Boolean
         val future: CompletableFuture<List<AppInfo>>
         synchronized(fetchLock) {
-            if (onComplete != null) {
-                pendingCallbacks.add(onComplete)
-            }
-            val existing = inFlightFuture
-            if (existing != null) {
+            if (onlyIfNotLoaded && hasLoadedOnce) {
+                invokeImmediately = true
                 shouldStartScan = false
-                future = existing
+                future = CompletableFuture.completedFuture(cachedAllApps)
             } else {
-                shouldStartScan = true
-                future = CompletableFuture()
-                inFlightFuture = future
+                if (onComplete != null) {
+                    pendingCallbacks.add(onComplete)
+                }
+                val existing = inFlightFuture
+                if (existing != null) {
+                    shouldStartScan = false
+                    future = existing
+                } else {
+                    shouldStartScan = true
+                    future = CompletableFuture()
+                    inFlightFuture = future
+                }
             }
+        }
+
+        if (invokeImmediately) {
+            onComplete?.invoke()
+            return future
         }
 
         if (!shouldStartScan) {
@@ -265,6 +319,7 @@ object AppRepository {
                 loadedApps = loaded.apps
                 loadedResolveInfos = loaded.resolveInfos
                 cachedAllApps = loaded.apps
+                cachedAppsByPackage = loaded.appsByPackage
                 cachedResolveInfos = loaded.resolveInfos
                 hasLoadedOnce = true
                 scanSucceeded = true
@@ -374,6 +429,7 @@ object AppRepository {
         registeredContext = null
         isInitialized.set(false)
         cachedAllApps = emptyList()
+        cachedAppsByPackage = emptyMap()
         cachedResolveInfos = emptyMap()
         hasLoadedOnce = false
         iconCache.evictAll()
@@ -764,7 +820,11 @@ object AppRepository {
             }
         }
 
-        return LoadedAppsResult(appsMap.values.toList(), resolveInfoMap)
+        return LoadedAppsResult(
+            apps = appsMap.values.toList(),
+            appsByPackage = appsMap.toMap(),
+            resolveInfos = resolveInfoMap,
+        )
     }
 
     internal fun setCachedAppsForTesting(
@@ -772,6 +832,7 @@ object AppRepository {
         resolveInfos: Map<String, ResolveInfo> = emptyMap(),
     ) {
         cachedAllApps = apps
+        cachedAppsByPackage = apps.associateBy { it.packageName }
         cachedResolveInfos = resolveInfos
         hasLoadedOnce = true
         isInitialized.set(true)

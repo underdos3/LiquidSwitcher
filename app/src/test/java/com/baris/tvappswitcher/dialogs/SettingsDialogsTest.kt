@@ -55,6 +55,7 @@ class SettingsDialogsTest {
 
     @After
     fun tearDown() {
+        clearPendingDialogRequestsForTesting()
         setCachedApps(emptyList())
         ShadowDialog.reset()
         ShadowToast.reset()
@@ -389,12 +390,7 @@ class SettingsDialogsTest {
     }
 
     private fun setCachedApps(apps: List<AppInfo>) {
-        val cachedField = AppRepository::class.java.getDeclaredField("cachedAllApps")
-        cachedField.isAccessible = true
-        cachedField.set(AppRepository, apps)
-        val initializedField = AppRepository::class.java.getDeclaredField("isInitialized")
-        initializedField.isAccessible = true
-        (initializedField.get(AppRepository) as java.util.concurrent.atomic.AtomicBoolean).set(true)
+        AppRepository.setCachedAppsForTesting(apps)
     }
 
     private fun findTextViewByText(
