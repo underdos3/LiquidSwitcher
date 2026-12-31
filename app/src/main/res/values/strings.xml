@@ -93,11 +93,31 @@
     <string name="btn_test_key">Remote Key Tester</string>
     <string name="no_shortcuts_hint">No direct shortcuts assigned yet. (e.g. Map Red button to YouTube)</string>
     <string name="shortcut_remove_hint">Press OK to remove</string>
+    <string name="shortcut_edit_hint">Press OK to edit</string>
 
     <!-- Key Tester Dialog -->
     <string name="dialog_test_key_title">TV Remote Key Tester</string>
     <string name="dialog_test_key_msg">Press ANY button on your TV remote to test.\n\nDetected Key: None yet\nKeyCode: —</string>
-    <string name="dialog_test_key_detected">Detected Key: %1$s\nKeyCode: %2$d\n\nStatus: Supported for shortcuts &amp; switcher!</string>
+    <string name="dialog_test_key_detected">Detected Key: %1$s\nKeyCode: %2$d\nCurrent Binding: %3$s\n\nStatus: Supported for shortcuts &amp; switcher!</string>
+    <string name="key_binding_switch_next">Switch Next</string>
+    <string name="key_binding_switch_prev">Switch Prev</string>
+    <string name="key_binding_unassigned">Unassigned</string>
+    <string name="key_binding_shadowed_fmt">%1$s (shadows %2$s)</string>
+
+    <!-- Key Conflict & Inline Shortcut Editing -->
+    <string name="dialog_key_conflict_title">Key Already Assigned</string>
+    <string name="dialog_key_conflict_replace_shortcut_msg">%1$s is currently assigned to %2$s.\n\nReplace it with %3$s? The existing shortcut will be removed.</string>
+    <string name="dialog_key_conflict_swap_triggers_msg">%1$s is currently assigned to %2$s.\n\nSwap keys so %3$s uses %1$s and %2$s uses %4$s?</string>
+    <string name="dialog_key_conflict_overwrite_shortcut_msg">%1$s is currently assigned to %2$s.\n\nReplace the existing shortcut on %1$s?</string>
+    <string name="dialog_key_conflict_trigger_reserved_msg">%1$s is currently assigned to %2$s.\n\nSwitcher trigger keys take priority over shortcuts. Choose another button or change %2$s in Switching settings first.</string>
+    <string name="action_replace">Replace</string>
+    <string name="action_swap_keys">Swap Keys</string>
+    <string name="action_choose_another_key">Choose Another Key</string>
+    <string name="key_triggers_swapped_toast">Swapped Switch Next and Switch Prev keys</string>
+    <string name="dialog_shortcut_actions_title">%1$s → %2$s</string>
+    <string name="shortcut_action_change_app">Change App</string>
+    <string name="shortcut_action_change_key">Change Key</string>
+    <string name="dialog_title_change_shortcut_key">Press New Remote Button for %1$s</string>
 
     <!-- Section 4: Instructions -->
 

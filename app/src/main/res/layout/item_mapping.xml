@@ -54,7 +54,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:alpha="0.6"
-        android:text="@string/shortcut_remove_hint"
+        android:text="@string/shortcut_edit_hint"
         android:textColor="@color/text_muted"
         android:textSize="12sp" />
 

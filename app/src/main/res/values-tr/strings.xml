@@ -74,11 +74,12 @@
     <string name="btn_test_key">Kumanda Tuş Testi</string>
     <string name="no_shortcuts_hint">Henüz kısayol atanmadı. (örn. Kırmızı tuşa YouTube atayın)</string>
     <string name="shortcut_remove_hint">Kaldırmak için OK\'a basın</string>
+    <string name="shortcut_edit_hint">Düzenlemek için OK\'a basın</string>
 
     <!-- Key Tester Dialog -->
     <string name="dialog_test_key_title">TV Kumandası Tuş Test Aracı</string>
     <string name="dialog_test_key_msg">Test etmek için kumandanızdaki HERHANGİ bir tuşa basın.\n\nAlgılanan Tuş: Henüz yok\nTuş Kodu: —</string>
-    <string name="dialog_test_key_detected">Algılanan Tuş: %1$s\nTuş Kodu: %2$d\n\nDurum: Kısayol ve geçiş için destekleniyor!</string>
+    <string name="dialog_test_key_detected">Algılanan Tuş: %1$s\nTuş Kodu: %2$d\nMevcut Atama: %3$s\n\nDurum: Kısayol ve geçiş için destekleniyor!</string>
 
     <!-- Section 4: Instructions -->
 
