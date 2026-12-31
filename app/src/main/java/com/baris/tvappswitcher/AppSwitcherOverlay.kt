@@ -533,7 +533,6 @@ class AppSwitcherOverlay(
         )
     }
 
-    @Suppress("DEPRECATION")
     private fun buildLayoutParams(
         dimPercent: Int,
         primaryDisplay: Display?,
@@ -547,7 +546,6 @@ class AppSwitcherOverlay(
                 0
             }
 
-        @Suppress("InlinedApi")
         val overlayType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 
         return WindowManager

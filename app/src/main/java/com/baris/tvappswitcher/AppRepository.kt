@@ -544,7 +544,7 @@ object AppRepository {
                 var resolvedLabel: String? = null
                 var resolvedIcon: Drawable? = null
                 try {
-                    val appInfo = pm.getApplicationInfo(packageName, 0)
+                    val appInfo = pm.compatGetApplicationInfo(packageName, 0)
                     resolvedLabel = pm.getApplicationLabel(appInfo).toString()
                     val cached = iconCache.get(packageName)
                     resolvedIcon =

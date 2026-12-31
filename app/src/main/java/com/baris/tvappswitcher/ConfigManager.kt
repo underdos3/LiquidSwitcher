@@ -209,7 +209,7 @@ object ConfigManager {
         ;
 
         companion object {
-            fun fromKey(key: String?): SortMode = values().find { it.key.equals(key, ignoreCase = true) } ?: NAME
+            fun fromKey(key: String?): SortMode = entries.find { it.key.equals(key, ignoreCase = true) } ?: NAME
         }
     }
 
