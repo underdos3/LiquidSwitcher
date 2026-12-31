@@ -207,8 +207,6 @@ object AppRepository {
         }
     }
 
-    fun getFilteredAndSortedApps(context: Context): List<AppInfo> = filterAndSortApps(context, getAllApps(context))
-
     private fun filterAndSortApps(
         context: Context,
         allApps: List<AppInfo>,
@@ -574,22 +572,6 @@ object AppRepository {
                 activeBackgroundTasks.decrementAndGet()
             }
         }
-    }
-
-    @Deprecated("Use bindAppIcon or loadAppIconAsync to avoid blocking the main thread")
-    fun getAppIcon(
-        context: Context,
-        app: AppInfo,
-    ): Drawable? {
-        val cached = iconCache.get(app.packageName) ?: app.icon
-        if (cached != null) {
-            return cloneDrawable(cached, context.resources)
-        }
-        val decoded = decodeAppIcon(context.packageManager, app.packageName, cachedResolveInfos[app.packageName])
-        if (decoded != null) {
-            iconCache.put(app.packageName, decoded)
-        }
-        return cloneDrawable(decoded, context.resources)
     }
 
     private fun decodeAndCacheIconDeduplicated(

@@ -193,10 +193,7 @@ class KeyInterceptorService : AccessibilityService() {
     private var lastKeyPressTime = 0L
     private val keyRepeatThrottleMs = 140L
 
-    @Suppress("DEPRECATION")
-    private val actionCloseDialogs = Intent.ACTION_CLOSE_SYSTEM_DIALOGS
-
-    private fun isKeyThrottled(event: KeyEvent): Boolean {
+    private fun isKeyThrottled(): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastKeyPressTime < keyRepeatThrottleMs) {
             return true
@@ -283,7 +280,7 @@ class KeyInterceptorService : AccessibilityService() {
             }
 
             if (action == KeyEvent.ACTION_DOWN) {
-                if (isKeyThrottled(event)) {
+                if (isKeyThrottled()) {
                     return true
                 }
                 when (keyCode) {
@@ -328,7 +325,7 @@ class KeyInterceptorService : AccessibilityService() {
         // 3. Switcher Trigger Keys (Program Up / Program Down or Single Key)
         if (keyCode == nextKey || (!singleKeyMode && keyCode == prevKey)) {
             if (action == KeyEvent.ACTION_DOWN) {
-                if (!isKeyThrottled(event)) {
+                if (!isKeyThrottled()) {
                     triggerSwitcher(isNext = (keyCode == nextKey || singleKeyMode))
                 }
             }

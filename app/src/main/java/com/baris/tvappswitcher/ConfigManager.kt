@@ -202,11 +202,10 @@ object ConfigManager {
 
     enum class SortMode(
         val key: String,
-        val label: String,
     ) {
-        NAME("NAME", "Alphabetical (A - Z)"),
-        RECENCY("RECENCY", "Recency (Most Recent First)"),
-        CUSTOM("CUSTOM", "Custom Order"),
+        NAME("NAME"),
+        RECENCY("RECENCY"),
+        CUSTOM("CUSTOM"),
         ;
 
         companion object {
@@ -250,14 +249,6 @@ object ConfigManager {
         0 -> context.getString(R.string.delay_label_manual)
         1 -> context.getString(R.string.delay_label_1s)
         else -> context.getString(R.string.delay_label_ns, seconds)
-    }
-
-    fun getSwitchDelayShortLabel(
-        context: Context,
-        seconds: Int,
-    ): String = when (seconds) {
-        0 -> context.getString(R.string.delay_short_manual)
-        else -> context.getString(R.string.delay_short_ns, seconds)
     }
 
     fun getSortMode(context: Context): SortMode {
