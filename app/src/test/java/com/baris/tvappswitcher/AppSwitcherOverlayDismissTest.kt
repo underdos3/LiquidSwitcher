@@ -158,4 +158,106 @@ class AppSwitcherOverlayDismissTest {
         assertEquals(0, firstCallbackCount)
         assertEquals(0, secondCallbackCount)
     }
+
+    @Test
+    fun dismissDoesNotSnapTransformsMidExitAndResetsAfterFinish() {
+        val apps =
+            (0 until 10).map { i ->
+                AppInfo("App $i", "com.example.tv.app$i", ColorDrawable(Color.BLUE))
+            }
+        overlay.show(apps, 5) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val view = getOverlayView()
+        invokeAttachToWindow(view)
+
+        val centerIcon = overlay.activeHolders[5].flIconContainer
+        val neighborIcon = overlay.activeHolders[4].flIconContainer
+        centerIcon.scaleX = 1.32f
+        centerIcon.scaleY = 1.32f
+        centerIcon.translationY = -15f
+        neighborIcon.scaleX = 1.12f
+        neighborIcon.scaleY = 1.12f
+        neighborIcon.translationX = -6f
+        neighborIcon.translationY = -6f
+
+        overlay.confirmAndLaunch()
+        shadowOf(Looper.getMainLooper()).runOneTask()
+        assertTrue(overlay.isDismissing())
+
+        // Transforms must NOT snap while the 120ms exit animation is still visible.
+        assertEquals(1.32f, centerIcon.scaleX, 0.001f)
+        assertEquals(1.32f, centerIcon.scaleY, 0.001f)
+        assertEquals(-15f, centerIcon.translationY, 0.001f)
+        assertEquals(1.12f, neighborIcon.scaleX, 0.001f)
+        assertEquals(-6f, neighborIcon.translationX, 0.001f)
+
+        // Complete dismiss via cancel/end -> finishDismiss must reset all transforms to rest.
+        view.animate().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(overlay.isVisible())
+        assertFalse(overlay.isDismissing())
+        overlay.activeHolders.forEachIndexed { idx, holder ->
+            assertEquals("scaleX not reset at $idx", 1.0f, holder.flIconContainer.scaleX, 0.001f)
+            assertEquals("scaleY not reset at $idx", 1.0f, holder.flIconContainer.scaleY, 0.001f)
+            assertEquals("translationX not reset at $idx", 0f, holder.flIconContainer.translationX, 0.001f)
+            assertEquals("translationY not reset at $idx", 0f, holder.flIconContainer.translationY, 0.001f)
+        }
+    }
+
+    @Test
+    fun midDismissReopenWith50AppsResetsStaleTransformsAndBoundsSpringStarts() {
+        val apps =
+            (0 until 50).map { i ->
+                AppInfo("App $i", "com.example.tv.app$i", ColorDrawable(Color.GREEN))
+            }
+        overlay.show(apps, 25) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val view = getOverlayView()
+        invokeAttachToWindow(view)
+
+        // Simulate magnified transforms around index 25 before dismiss begins.
+        for (i in 23..27) {
+            val icon = overlay.activeHolders[i].flIconContainer
+            icon.scaleX = if (i == 25) 1.32f else 1.12f
+            icon.scaleY = if (i == 25) 1.32f else 1.12f
+            icon.translationX = if (i == 25) 0f else (i - 25) * 4f
+            icon.translationY = -10f
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        overlay.confirmAndLaunch()
+        shadowOf(Looper.getMainLooper()).runOneTask()
+        assertTrue(overlay.isDismissing())
+
+        val startsBeforeReopen = overlay.activeHolders.map { it.springs.springStartCount }
+
+        // Interrupt dismiss mid-flight with a fresh show() at a new index.
+        overlay.show(apps, 10) {}
+        shadowOf(Looper.getMainLooper()).runToEndOfTasks()
+
+        assertTrue(overlay.isVisible())
+        assertFalse(overlay.isDismissing())
+
+        // Old magnified window [23..27] must have zero stale transforms left behind.
+        for (i in 23..27) {
+            val icon = overlay.activeHolders[i].flIconContainer
+            assertEquals("Stale scaleX at $i", 1.0f, icon.scaleX, 0.001f)
+            assertEquals("Stale scaleY at $i", 1.0f, icon.scaleY, 0.001f)
+            assertEquals("Stale translationX at $i", 0f, icon.translationX, 0.001f)
+            assertEquals("Stale translationY at $i", 0f, icon.translationY, 0.001f)
+        }
+
+        var reopenSpringStarts = 0
+        for (i in apps.indices) {
+            val delta = overlay.activeHolders[i].springs.springStartCount - startsBeforeReopen[i]
+            reopenSpringStarts += delta
+            if (i !in 8..12) {
+                assertEquals("Resting icon at index $i must not start springs on mid-dismiss reopen", 0, delta)
+            }
+        }
+        assertTrue("Expected <= 19 spring starts on mid-dismiss reopen, got $reopenSpringStarts", reopenSpringStarts <= 19)
+    }
 }

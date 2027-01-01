@@ -10,6 +10,9 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -577,6 +580,287 @@ class AppSwitcherOverlayPoolAndSelectionTest {
         assertTrue(
             "Expected bounded updateSelection ($afterNs ns) to be faster than O(N) loop ($beforeNs ns)",
             afterNs < beforeNs,
+        )
+    }
+
+    @Test
+    fun iconSpringsSkipsRestingPropertiesAndAnimatesRunningOrDisplacedProperties() {
+        val view = View(context)
+        val springs = AppSwitcherOverlay.IconSprings(view)
+
+        // Already at rest (1f, 1f, 0f, 0f) -> 0 springs started, targets still recorded.
+        springs.animateTo(1.0f, 0f, 0f)
+        assertEquals(1, springs.animateCallCount)
+        assertEquals(0, springs.springStartCount)
+        assertEquals(1.0f, springs.lastTargetScale, 0.001f)
+        assertEquals(0f, springs.lastTargetX, 0.001f)
+        assertEquals(0f, springs.lastTargetY, 0.001f)
+
+        // Center icon profile: scaleX, scaleY, transY differ; transX is still 0f -> 3 starts.
+        springs.animateTo(1.32f, 0f, -15f)
+        assertEquals(2, springs.animateCallCount)
+        assertEquals(3, springs.springStartCount)
+        assertEquals(1.32f, springs.lastTargetScale, 0.001f)
+        assertEquals(0f, springs.lastTargetX, 0.001f)
+        assertEquals(-15f, springs.lastTargetY, 0.001f)
+
+        // While those 3 springs are running, retargeting to rest must still invoke them (3 starts).
+        springs.animateTo(1.0f, 0f, 0f)
+        assertEquals(3, springs.animateCallCount)
+        assertEquals(6, springs.springStartCount)
+
+        // After cancel, only displaced properties start springs.
+        springs.cancel()
+        view.scaleX = 1.12f
+        view.scaleY = 1.0f
+        view.translationX = 6f
+        view.translationY = 0f
+        springs.animateTo(1.0f, 0f, 0f)
+        assertEquals(4, springs.animateCallCount)
+        assertEquals(8, springs.springStartCount)
+    }
+
+    @Test
+    fun openAndReopenWith50AppsStartAtMost19Springs() {
+        val apps = makeApps(50)
+        overlay.show(apps, 25) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val initialTotalStarts = overlay.activeHolders.sumOf { it.springs.springStartCount }
+        assertTrue(
+            "Expected at most 19 spring starts on initial 50-app open, got $initialTotalStarts",
+            initialTotalStarts <= 19,
+        )
+        assertEquals("Center icon should start 3 springs (scaleX, scaleY, transY)", 3, overlay.activeHolders[25].springs.springStartCount)
+        for (i in apps.indices) {
+            val starts = overlay.activeHolders[i].springs.springStartCount
+            when (abs(i - 25)) {
+                0 -> assertEquals(3, starts)
+                1, 2 -> assertEquals(4, starts)
+                else -> assertEquals("Resting icon at index $i must not start springs", 0, starts)
+            }
+        }
+        assertMagnificationMatchesReference(selectedIndex = 25)
+
+        // Simulate magnified transforms around index 25 before dismissing.
+        for (i in 23..27) {
+            val icon = overlay.activeHolders[i].flIconContainer
+            icon.scaleX = if (i == 25) 1.32f else 1.12f
+            icon.scaleY = if (i == 25) 1.32f else 1.12f
+            icon.translationX = if (i == 25) 0f else (i - 25) * 4f
+            icon.translationY = -10f
+        }
+
+        overlay.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        overlay.activeHolders.forEachIndexed { idx, holder ->
+            assertEquals("scaleX not reset after dismiss at $idx", 1.0f, holder.flIconContainer.scaleX, 0.001f)
+            assertEquals("scaleY not reset after dismiss at $idx", 1.0f, holder.flIconContainer.scaleY, 0.001f)
+            assertEquals("translationX not reset after dismiss at $idx", 0f, holder.flIconContainer.translationX, 0.001f)
+            assertEquals("translationY not reset after dismiss at $idx", 0f, holder.flIconContainer.translationY, 0.001f)
+        }
+
+        val startsBeforeReopen = overlay.activeHolders.map { it.springs.springStartCount }
+        overlay.show(apps, 10) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        var reopenTotalStarts = 0
+        for (i in apps.indices) {
+            val delta = overlay.activeHolders[i].springs.springStartCount - startsBeforeReopen[i]
+            reopenTotalStarts += delta
+            when (abs(i - 10)) {
+                0 -> assertEquals(3, delta)
+                1, 2 -> assertEquals(4, delta)
+                else -> assertEquals("Resting icon at index $i must not start springs on reopen", 0, delta)
+            }
+        }
+        assertTrue(
+            "Expected at most 19 spring starts on 50-app reopen after dismiss, got $reopenTotalStarts",
+            reopenTotalStarts <= 19,
+        )
+        assertMagnificationMatchesReference(selectedIndex = 10)
+    }
+
+    @Test
+    fun benchmarkDockOpenAndReopenSpringStarts50Apps() {
+        val apps = makeApps(50)
+        val density = context.resources.displayMetrics.density
+        val scale = 1.0f
+
+        class BaselineUnconditionalSprings(
+            private val targetView: View,
+        ) {
+            private fun createSpring(property: DynamicAnimation.ViewProperty) = SpringAnimation(targetView, property).apply {
+                spring =
+                    SpringForce().apply {
+                        dampingRatio = SpringForce.DAMPING_RATIO_LOW_BOUNCY
+                        stiffness = 900f
+                    }
+            }
+
+            private val scaleX = createSpring(DynamicAnimation.SCALE_X)
+            private val scaleY = createSpring(DynamicAnimation.SCALE_Y)
+            private val transX = createSpring(DynamicAnimation.TRANSLATION_X)
+            private val transY = createSpring(DynamicAnimation.TRANSLATION_Y)
+            var springStartCount: Int = 0
+                private set
+
+            fun animateTo(
+                targetScale: Float,
+                targetX: Float,
+                targetY: Float,
+            ) {
+                springStartCount += 4
+                scaleX.animateToFinalPosition(targetScale)
+                scaleY.animateToFinalPosition(targetScale)
+                transX.animateToFinalPosition(targetX)
+                transY.animateToFinalPosition(targetY)
+            }
+
+            fun cancel() {
+                scaleX.cancel()
+                scaleY.cancel()
+                transX.cancel()
+                transY.cancel()
+            }
+        }
+
+        // Prime overlay and create parallel resting views for apples-to-apples full-sync spring scheduling
+        overlay.show(apps, 25) {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val initialOverlayStarts = overlay.activeHolders.sumOf { it.springs.springStartCount }
+        assertTrue("Initial 50-app open must start <= 19 springs, got $initialOverlayStarts", initialOverlayStarts <= 19)
+
+        val baselineViews = List(apps.size) { View(context) }
+        val baselineSprings = baselineViews.map { BaselineUnconditionalSprings(it) }
+        val guardedViews = List(apps.size) { View(context) }
+        val guardedSprings = guardedViews.map { AppSwitcherOverlay.IconSprings(it) }
+
+        fun runFullSyncBaseline(selectedIndex: Int) {
+            for (i in baselineSprings.indices) {
+                val dist = abs(i - selectedIndex)
+                val targetScale: Float
+                val targetLiftY: Float
+                val targetShiftX: Float
+                when (dist) {
+                    0 -> {
+                        targetScale = 1.32f
+                        targetLiftY = -15f * density * scale
+                        targetShiftX = 0f
+                    }
+                    1 -> {
+                        targetScale = 1.12f
+                        targetLiftY = -6f * density * scale
+                        targetShiftX = (if (i > selectedIndex) 1f else -1f) * 6f * density * scale
+                    }
+                    2 -> {
+                        targetScale = 1.04f
+                        targetLiftY = -2f * density * scale
+                        targetShiftX = (if (i > selectedIndex) 1f else -1f) * 2f * density * scale
+                    }
+                    else -> {
+                        targetScale = 1.0f
+                        targetLiftY = 0f
+                        targetShiftX = 0f
+                    }
+                }
+                baselineSprings[i].animateTo(targetScale, targetShiftX, targetLiftY)
+            }
+            baselineSprings.forEach { it.cancel() }
+        }
+
+        fun runFullSyncGuarded(selectedIndex: Int) {
+            for (i in guardedSprings.indices) {
+                val dist = abs(i - selectedIndex)
+                val targetScale: Float
+                val targetLiftY: Float
+                val targetShiftX: Float
+                when (dist) {
+                    0 -> {
+                        targetScale = 1.32f
+                        targetLiftY = -15f * density * scale
+                        targetShiftX = 0f
+                    }
+                    1 -> {
+                        targetScale = 1.12f
+                        targetLiftY = -6f * density * scale
+                        targetShiftX = (if (i > selectedIndex) 1f else -1f) * 6f * density * scale
+                    }
+                    2 -> {
+                        targetScale = 1.04f
+                        targetLiftY = -2f * density * scale
+                        targetShiftX = (if (i > selectedIndex) 1f else -1f) * 2f * density * scale
+                    }
+                    else -> {
+                        targetScale = 1.0f
+                        targetLiftY = 0f
+                        targetShiftX = 0f
+                    }
+                }
+                guardedSprings[i].animateTo(targetScale, targetShiftX, targetLiftY)
+            }
+            for (i in guardedSprings.indices) {
+                guardedSprings[i].cancel()
+                val v = guardedViews[i]
+                if (v.scaleX != 1.0f) v.scaleX = 1.0f
+                if (v.scaleY != 1.0f) v.scaleY = 1.0f
+                if (v.translationX != 0f) v.translationX = 0f
+                if (v.translationY != 0f) v.translationY = 0f
+            }
+        }
+
+        // Warmup
+        repeat(10) { iter ->
+            val idx = if (iter % 2 == 0) 10 else 35
+            runFullSyncBaseline(idx)
+            runFullSyncGuarded(idx)
+        }
+
+        val iterations = 100
+        val baselineStartsBefore = baselineSprings.sumOf { it.springStartCount }
+        val baselineNs =
+            measureNanoTime {
+                repeat(iterations) { iter ->
+                    runFullSyncBaseline(if (iter % 2 == 0) 10 else 35)
+                }
+            }
+        val baselineStartsDelta = baselineSprings.sumOf { it.springStartCount } - baselineStartsBefore
+
+        val guardedStartsBefore = guardedSprings.sumOf { it.springStartCount }
+        val guardedNs =
+            measureNanoTime {
+                repeat(iterations) { iter ->
+                    runFullSyncGuarded(if (iter % 2 == 0) 10 else 35)
+                }
+            }
+        val guardedStartsDelta = guardedSprings.sumOf { it.springStartCount } - guardedStartsBefore
+
+        val baselineStartsPerOpen = baselineStartsDelta / iterations
+        val guardedStartsPerOpen = guardedStartsDelta / iterations
+
+        // Also verify full AppSwitcherOverlay dismiss -> reopen cycle stays <= 19 starts
+        overlay.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        val overlayStartsBeforeReopen = overlay.activeHolders.sumOf { it.springs.springStartCount }
+        overlay.show(apps, 35) {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val overlayReopenStarts = overlay.activeHolders.sumOf { it.springs.springStartCount } - overlayStartsBeforeReopen
+
+        println(
+            "dock open/reopen spring starts (50 apps x $iterations iters): " +
+                "baseline=$baselineStartsPerOpen starts/open (${baselineNs / 1_000_000.0}ms), " +
+                "guarded=$guardedStartsPerOpen starts/open (${guardedNs / 1_000_000.0}ms), " +
+                "overlayReopenStarts=$overlayReopenStarts " +
+                "(${String.format("%.1f", baselineNs.toDouble() / guardedNs.coerceAtLeast(1L))}x faster)",
+        )
+
+        assertEquals(200, baselineStartsPerOpen)
+        assertTrue("Expected guarded starts/open <= 19, got $guardedStartsPerOpen", guardedStartsPerOpen <= 19)
+        assertTrue("Expected overlay reopen starts <= 19, got $overlayReopenStarts", overlayReopenStarts <= 19)
+        assertTrue(
+            "Expected guarded full-sync spring scheduling ($guardedNs ns) to be faster than baseline 4*N ($baselineNs ns)",
+            guardedNs < baselineNs,
         )
     }
 }

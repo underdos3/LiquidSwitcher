@@ -52,6 +52,10 @@ class AppSwitcherOverlay(
             private set
 
         @VisibleForTesting
+        internal var springStartCount: Int = 0
+            private set
+
+        @VisibleForTesting
         internal var cancelCallCount: Int = 0
             private set
 
@@ -67,6 +71,18 @@ class AppSwitcherOverlay(
         internal var lastTargetY: Float = Float.NaN
             private set
 
+        private fun animatePropertyIfNeeded(
+            animation: SpringAnimation,
+            currentValue: Float,
+            targetValue: Float,
+        ) {
+            if (!animation.isRunning && kotlin.math.abs(currentValue - targetValue) <= TRANSFORM_REST_EPSILON) {
+                return
+            }
+            springStartCount++
+            animation.animateToFinalPosition(targetValue)
+        }
+
         fun animateTo(
             targetScale: Float,
             targetX: Float,
@@ -76,10 +92,10 @@ class AppSwitcherOverlay(
             lastTargetScale = targetScale
             lastTargetX = targetX
             lastTargetY = targetY
-            scaleX.animateToFinalPosition(targetScale)
-            scaleY.animateToFinalPosition(targetScale)
-            transX.animateToFinalPosition(targetX)
-            transY.animateToFinalPosition(targetY)
+            animatePropertyIfNeeded(scaleX, targetView.scaleX, targetScale)
+            animatePropertyIfNeeded(scaleY, targetView.scaleY, targetScale)
+            animatePropertyIfNeeded(transX, targetView.translationX, targetX)
+            animatePropertyIfNeeded(transY, targetView.translationY, targetY)
         }
 
         fun cancel() {
@@ -404,7 +420,7 @@ class AppSwitcherOverlay(
         lastAppliedPreviewStyle = null
         dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
-        cancelActiveSpringsAndResetTargets()
+        cancelActiveSpringsAndResetTargets(resetTransforms = true)
     }
 
     private fun showEmptyState() {
@@ -593,6 +609,7 @@ class AppSwitcherOverlay(
         lastAppliedPreviewStyle = null
         dismissStartedAtMs = 0L
         isFirstTooltipPlacement = true
+        cancelActiveSpringsAndResetTargets(resetTransforms = true)
         onComplete?.invoke()
     }
 
@@ -892,10 +909,17 @@ class AppSwitcherOverlay(
         return displayManager.getDisplay(Display.DEFAULT_DISPLAY)
     }
 
-    private fun cancelActiveSpringsAndResetTargets() {
+    private fun cancelActiveSpringsAndResetTargets(resetTransforms: Boolean = false) {
         for (i in activeHolders.indices) {
             val holder = activeHolders[i]
             holder.springs.cancel()
+            if (resetTransforms) {
+                val iconView = holder.flIconContainer
+                if (iconView.scaleX != 1.0f) iconView.scaleX = 1.0f
+                if (iconView.scaleY != 1.0f) iconView.scaleY = 1.0f
+                if (iconView.translationX != 0f) iconView.translationX = 0f
+                if (iconView.translationY != 0f) iconView.translationY = 0f
+            }
             holder.resetTargetState()
         }
         lastSelectedIndex = NO_SELECTION
@@ -1281,6 +1305,7 @@ class AppSwitcherOverlay(
         const val DISMISS_STUCK_GUARD_MS = 450L
         const val NO_SELECTION = -1
         const val MAGNIFICATION_RADIUS = 2
+        const val TRANSFORM_REST_EPSILON = 0.001f
 
         val ICON_OUTLINE_PROVIDER: ViewOutlineProvider =
             object : ViewOutlineProvider() {
