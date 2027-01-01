@@ -218,6 +218,27 @@ object ConfigManager {
         }
     }
 
+    sealed class KeyBindingTarget {
+        data object SwitchNext : KeyBindingTarget()
+
+        data object SwitchPrev : KeyBindingTarget()
+
+        data class CustomShortcut(
+            val keyCode: Int,
+        ) : KeyBindingTarget()
+    }
+
+    sealed class KeyBindingConflict {
+        data object SwitchNext : KeyBindingConflict()
+
+        data object SwitchPrev : KeyBindingConflict()
+
+        data class CustomShortcut(
+            val keyCode: Int,
+            val target: String,
+        ) : KeyBindingConflict()
+    }
+
     fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun getNextKey(context: Context): Int = getPrefs(context).getInt(KEY_NEXT, KeyEvent.KEYCODE_CHANNEL_UP)
@@ -236,6 +257,44 @@ object ConfigManager {
         keyCode: Int,
     ) {
         getPrefs(context).edit().putInt(KEY_PREV, keyCode).apply()
+    }
+
+    fun findKeyBindingConflict(
+        context: Context,
+        keyCode: Int,
+        excludeTarget: KeyBindingTarget? = null,
+    ): KeyBindingConflict? {
+        if (excludeTarget != KeyBindingTarget.SwitchNext && getNextKey(context) == keyCode) {
+            return KeyBindingConflict.SwitchNext
+        }
+        if (!isSingleKeyMode(context) &&
+            excludeTarget != KeyBindingTarget.SwitchPrev &&
+            getPrevKey(context) == keyCode
+        ) {
+            return KeyBindingConflict.SwitchPrev
+        }
+        val existingShortcut = getCustomMappings(context)[keyCode]
+        if (existingShortcut != null && excludeTarget != KeyBindingTarget.CustomShortcut(keyCode)) {
+            return KeyBindingConflict.CustomShortcut(keyCode, existingShortcut)
+        }
+        return null
+    }
+
+    fun resolveShortcutTargetLabel(
+        context: Context,
+        target: String,
+    ): String {
+        if (SystemAction.isActionTarget(target)) {
+            return SystemAction.fromId(target)?.let { context.getString(it.labelRes) } ?: target
+        }
+        AppRepository.getCachedApp(target)?.name?.let { return it }
+        return try {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(target, 0)
+            pm.getApplicationLabel(appInfo).toString().ifBlank { target }
+        } catch (_: Exception) {
+            target
+        }
     }
 
     fun getSwitchDelaySeconds(context: Context): Int = getPrefs(context).getInt(KEY_SWITCH_DELAY, 2)
@@ -470,6 +529,29 @@ object ConfigManager {
             val updated = HashMap<Int, String>(current.size + 1)
             updated.putAll(current)
             updated[keyCode] = packageName
+            val snapshot = Collections.unmodifiableMap(updated)
+            val encoded = json.encodeToString(updated)
+            cachedCustomMappings = snapshot
+            cachedCustomMappingsRaw = encoded
+            prefs.edit().putString(KEY_CUSTOM_MAPPINGS, encoded).apply()
+        }
+    }
+
+    fun reassignCustomMapping(
+        context: Context,
+        oldKeyCode: Int,
+        newKeyCode: Int,
+        packageName: String,
+    ) {
+        val prefs = getPrefs(context)
+        synchronized(cacheLock) {
+            val current = getCustomMappingsLocked(prefs)
+            val updated = HashMap<Int, String>(current.size + 1)
+            updated.putAll(current)
+            if (oldKeyCode != newKeyCode) {
+                updated.remove(oldKeyCode)
+            }
+            updated[newKeyCode] = packageName
             val snapshot = Collections.unmodifiableMap(updated)
             val encoded = json.encodeToString(updated)
             cachedCustomMappings = snapshot

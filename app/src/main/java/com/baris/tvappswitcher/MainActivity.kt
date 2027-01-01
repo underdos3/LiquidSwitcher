@@ -45,12 +45,14 @@ import com.baris.tvappswitcher.dialogs.KeyCaptureDialog
 import com.baris.tvappswitcher.dialogs.KeyTesterDialog
 import com.baris.tvappswitcher.dialogs.ReorderAppsDialog
 import com.baris.tvappswitcher.dialogs.SortOrderDialog
+import com.baris.tvappswitcher.dialogs.setupTvFocus
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
     private var waitingDialog: KeyCaptureDialog? = null
+    private var conflictDialog: AlertDialog? = null
     private var testKeyDialog: AlertDialog? = null
     private var testDialogTextView: TextView? = null
 
@@ -128,19 +130,20 @@ class MainActivity : AppCompatActivity() {
                 val keyCode = intent.getIntExtra("keyCode", -1)
                 val target = intent.getStringExtra("target") ?: ""
 
-                if (target == "TEST") {
+                if (target == TARGET_TEST) {
                     if (keyCode != -1) {
-                        testDialogTextView?.text = getString(
-                            R.string.dialog_test_key_detected,
-                            ConfigManager.getKeyLabel(keyCode),
-                            keyCode,
-                        )
+                        testDialogTextView?.text = KeyTesterDialog.formatDetectedKey(this@MainActivity, keyCode)
                     }
+                    return
+                }
+
+                if (!ConfigManager.isListening(this@MainActivity)) {
                     return
                 }
 
                 ConfigManager.setListening(this@MainActivity, false)
                 waitingDialog?.dismiss()
+                waitingDialog = null
 
                 if (keyCode != -1) {
                     handleKeyCaptured(keyCode, target)
@@ -204,16 +207,13 @@ class MainActivity : AppCompatActivity() {
 
             if (event.action == KeyEvent.ACTION_DOWN) {
                 val target = ConfigManager.getListeningTarget(this)
-                if (target == "TEST") {
-                    testDialogTextView?.text = getString(
-                        R.string.dialog_test_key_detected,
-                        ConfigManager.getKeyLabel(event.keyCode),
-                        event.keyCode,
-                    )
+                if (target == TARGET_TEST) {
+                    testDialogTextView?.text = KeyTesterDialog.formatDetectedKey(this, event.keyCode)
                     return true
                 } else if (target.isNotEmpty()) {
                     ConfigManager.setListening(this, false)
                     waitingDialog?.dismiss()
+                    waitingDialog = null
                     handleKeyCaptured(event.keyCode, target)
                     return true
                 }
@@ -338,19 +338,11 @@ class MainActivity : AppCompatActivity() {
             }
 
             paneSwitching.rowNextKey.root.setOnClickListener {
-                waitingDialog = KeyCaptureDialog(this@MainActivity, "NEXT", getString(R.string.dialog_title_next_key), { keyCode ->
-                    ConfigManager.setNextKey(this@MainActivity, keyCode)
-                    Toast.makeText(this@MainActivity, getString(R.string.key_next_set_toast, ConfigManager.getKeyLabel(keyCode)), Toast.LENGTH_SHORT).show()
-                    updateUi()
-                }) {}.also { it.show() }
+                startKeyCapture(TARGET_NEXT, getString(R.string.dialog_title_next_key))
             }
 
             paneSwitching.rowPrevKey.root.setOnClickListener {
-                waitingDialog = KeyCaptureDialog(this@MainActivity, "PREV", getString(R.string.dialog_title_prev_key), { keyCode ->
-                    ConfigManager.setPrevKey(this@MainActivity, keyCode)
-                    Toast.makeText(this@MainActivity, getString(R.string.key_prev_set_toast, ConfigManager.getKeyLabel(keyCode)), Toast.LENGTH_SHORT).show()
-                    updateUi()
-                }) {}.also { it.show() }
+                startKeyCapture(TARGET_PREV, getString(R.string.dialog_title_prev_key))
             }
 
             paneSwitching.rowDelay.root.setOnClickListener {
@@ -496,9 +488,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             paneShortcuts.rowAddShortcut.root.setOnClickListener {
-                waitingDialog = KeyCaptureDialog(this@MainActivity, "CUSTOM", getString(R.string.dialog_title_custom_key), { keyCode ->
-                    openAppPickerForShortcut(keyCode)
-                }) {}.also { it.show() }
+                startKeyCapture(TARGET_CUSTOM, getString(R.string.dialog_title_custom_key))
             }
 
             paneShortcuts.rowTestKey.root.setOnClickListener {
@@ -809,6 +799,9 @@ class MainActivity : AppCompatActivity() {
         }
         ConfigManager.setListening(this, false)
         waitingDialog?.dismiss()
+        waitingDialog = null
+        conflictDialog?.dismiss()
+        conflictDialog = null
         testKeyDialog?.dismiss()
         testKeyDialog = null
         testDialogTextView = null
@@ -1239,10 +1232,37 @@ class MainActivity : AppCompatActivity() {
                 tvNoShortcutsHint.visibility = View.GONE
                 rvShortcuts.visibility = View.VISIBLE
                 rvShortcuts.adapter = MappingAdapter(this@MainActivity, mappings) { keyCode ->
-                    showRemoveShortcutDialog(keyCode)
+                    showShortcutActionsDialog(keyCode)
                 }
             }
         }
+    }
+
+    private fun showShortcutActionsDialog(keyCode: Int) {
+        val existingTarget = ConfigManager.getCustomMappings(this)[keyCode] ?: return
+        val keyLabel = ConfigManager.getKeyLabel(keyCode)
+        val targetLabel = ConfigManager.resolveShortcutTargetLabel(this, existingTarget)
+        val options = arrayOf(
+            getString(R.string.shortcut_action_change_app),
+            getString(R.string.shortcut_action_change_key),
+            getString(R.string.delete),
+        )
+
+        AlertDialog.Builder(this@MainActivity)
+            .setTitle(getString(R.string.dialog_shortcut_actions_title, keyLabel, targetLabel))
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> openAppPickerForShortcut(keyCode)
+                    1 -> startKeyCapture(
+                        "$TARGET_EDIT_KEY_PREFIX$keyCode",
+                        getString(R.string.dialog_title_change_shortcut_key, targetLabel),
+                    )
+                    2 -> showRemoveShortcutDialog(keyCode)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+            .setupTvFocus(context = this@MainActivity)
     }
 
     private fun showRemoveShortcutDialog(keyCode: Int) {
@@ -1435,20 +1455,277 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleKeyCaptured(keyCode: Int, target: String) {
+    private fun startKeyCapture(
+        target: String,
+        title: String,
+    ) {
+        waitingDialog?.dismiss()
+        waitingDialog = KeyCaptureDialog(
+            context = this,
+            target = target,
+            title = title,
+            onKeyCaptured = { keyCode ->
+                waitingDialog = null
+                handleKeyCaptured(keyCode, target)
+            },
+            onDismiss = {},
+        ).also { it.show() }
+    }
+
+    internal fun handleKeyCaptured(
+        keyCode: Int,
+        target: String,
+    ) {
+        when {
+            target == TARGET_NEXT -> {
+                resolveKeyConflictAndApply(
+                    keyCode = keyCode,
+                    excludeTarget = ConfigManager.KeyBindingTarget.SwitchNext,
+                    target = target,
+                )
+            }
+            target == TARGET_PREV -> {
+                resolveKeyConflictAndApply(
+                    keyCode = keyCode,
+                    excludeTarget = ConfigManager.KeyBindingTarget.SwitchPrev,
+                    target = target,
+                )
+            }
+            target == TARGET_CUSTOM -> {
+                resolveKeyConflictAndApply(
+                    keyCode = keyCode,
+                    excludeTarget = null,
+                    target = target,
+                )
+            }
+            target.startsWith(TARGET_EDIT_KEY_PREFIX) -> {
+                val oldKeyCode = target.removePrefix(TARGET_EDIT_KEY_PREFIX).toIntOrNull() ?: return
+                if (oldKeyCode == keyCode) return
+                if (!ConfigManager.getCustomMappings(this).containsKey(oldKeyCode)) return
+                resolveKeyConflictAndApply(
+                    keyCode = keyCode,
+                    excludeTarget = ConfigManager.KeyBindingTarget.CustomShortcut(oldKeyCode),
+                    target = target,
+                )
+            }
+        }
+    }
+
+    private fun resolveKeyConflictAndApply(
+        keyCode: Int,
+        excludeTarget: ConfigManager.KeyBindingTarget?,
+        target: String,
+    ) {
+        val conflict = ConfigManager.findKeyBindingConflict(this, keyCode, excludeTarget)
+        if (conflict == null) {
+            applyKeyAssignment(keyCode, target)
+            return
+        }
+
+        val keyLabel = ConfigManager.getKeyLabel(keyCode)
         when (target) {
-            "NEXT" -> {
+            TARGET_NEXT -> {
+                when (conflict) {
+                    ConfigManager.KeyBindingConflict.SwitchPrev -> {
+                        val oldNext = ConfigManager.getNextKey(this)
+                        showKeyConflictDialog(
+                            message = getString(
+                                R.string.dialog_key_conflict_swap_triggers_msg,
+                                keyLabel,
+                                getString(R.string.key_binding_switch_prev),
+                                getString(R.string.key_binding_switch_next),
+                                ConfigManager.getKeyLabel(oldNext),
+                            ),
+                            positiveButtonRes = R.string.action_swap_keys,
+                            onConfirm = {
+                                ConfigManager.setNextKey(this, keyCode)
+                                ConfigManager.setPrevKey(this, oldNext)
+                                Toast.makeText(this, getString(R.string.key_triggers_swapped_toast), Toast.LENGTH_SHORT).show()
+                                updateUi()
+                            },
+                        )
+                    }
+                    is ConfigManager.KeyBindingConflict.CustomShortcut -> {
+                        val existingLabel = ConfigManager.resolveShortcutTargetLabel(this, conflict.target)
+                        showKeyConflictDialog(
+                            message = getString(
+                                R.string.dialog_key_conflict_replace_shortcut_msg,
+                                keyLabel,
+                                existingLabel,
+                                getString(R.string.key_binding_switch_next),
+                            ),
+                            positiveButtonRes = R.string.action_replace,
+                            onConfirm = {
+                                ConfigManager.removeCustomMapping(this, keyCode)
+                                applyKeyAssignment(keyCode, TARGET_NEXT)
+                            },
+                        )
+                    }
+                    ConfigManager.KeyBindingConflict.SwitchNext -> applyKeyAssignment(keyCode, TARGET_NEXT)
+                }
+            }
+            TARGET_PREV -> {
+                when (conflict) {
+                    ConfigManager.KeyBindingConflict.SwitchNext -> {
+                        val oldPrev = ConfigManager.getPrevKey(this)
+                        showKeyConflictDialog(
+                            message = getString(
+                                R.string.dialog_key_conflict_swap_triggers_msg,
+                                keyLabel,
+                                getString(R.string.key_binding_switch_next),
+                                getString(R.string.key_binding_switch_prev),
+                                ConfigManager.getKeyLabel(oldPrev),
+                            ),
+                            positiveButtonRes = R.string.action_swap_keys,
+                            onConfirm = {
+                                ConfigManager.setPrevKey(this, keyCode)
+                                ConfigManager.setNextKey(this, oldPrev)
+                                Toast.makeText(this, getString(R.string.key_triggers_swapped_toast), Toast.LENGTH_SHORT).show()
+                                updateUi()
+                            },
+                        )
+                    }
+                    is ConfigManager.KeyBindingConflict.CustomShortcut -> {
+                        val existingLabel = ConfigManager.resolveShortcutTargetLabel(this, conflict.target)
+                        showKeyConflictDialog(
+                            message = getString(
+                                R.string.dialog_key_conflict_replace_shortcut_msg,
+                                keyLabel,
+                                existingLabel,
+                                getString(R.string.key_binding_switch_prev),
+                            ),
+                            positiveButtonRes = R.string.action_replace,
+                            onConfirm = {
+                                ConfigManager.removeCustomMapping(this, keyCode)
+                                applyKeyAssignment(keyCode, TARGET_PREV)
+                            },
+                        )
+                    }
+                    ConfigManager.KeyBindingConflict.SwitchPrev -> applyKeyAssignment(keyCode, TARGET_PREV)
+                }
+            }
+            TARGET_CUSTOM -> {
+                when (conflict) {
+                    ConfigManager.KeyBindingConflict.SwitchNext,
+                    ConfigManager.KeyBindingConflict.SwitchPrev,
+                    -> {
+                        val triggerLabel =
+                            if (conflict == ConfigManager.KeyBindingConflict.SwitchNext) {
+                                getString(R.string.key_binding_switch_next)
+                            } else {
+                                getString(R.string.key_binding_switch_prev)
+                            }
+                        showKeyConflictDialog(
+                            message = getString(R.string.dialog_key_conflict_trigger_reserved_msg, keyLabel, triggerLabel),
+                            positiveButtonRes = R.string.action_choose_another_key,
+                            onConfirm = {
+                                startKeyCapture(TARGET_CUSTOM, getString(R.string.dialog_title_custom_key))
+                            },
+                        )
+                    }
+                    is ConfigManager.KeyBindingConflict.CustomShortcut -> {
+                        val existingLabel = ConfigManager.resolveShortcutTargetLabel(this, conflict.target)
+                        showKeyConflictDialog(
+                            message = getString(R.string.dialog_key_conflict_overwrite_shortcut_msg, keyLabel, existingLabel),
+                            positiveButtonRes = R.string.action_replace,
+                            onConfirm = {
+                                openAppPickerForShortcut(keyCode)
+                            },
+                        )
+                    }
+                }
+            }
+            else -> {
+                val oldKeyCode = target.removePrefix(TARGET_EDIT_KEY_PREFIX).toIntOrNull() ?: return
+                val existingTarget = ConfigManager.getCustomMappings(this)[oldKeyCode] ?: return
+                val movingLabel = ConfigManager.resolveShortcutTargetLabel(this, existingTarget)
+                when (conflict) {
+                    ConfigManager.KeyBindingConflict.SwitchNext,
+                    ConfigManager.KeyBindingConflict.SwitchPrev,
+                    -> {
+                        val triggerLabel =
+                            if (conflict == ConfigManager.KeyBindingConflict.SwitchNext) {
+                                getString(R.string.key_binding_switch_next)
+                            } else {
+                                getString(R.string.key_binding_switch_prev)
+                            }
+                        showKeyConflictDialog(
+                            message = getString(R.string.dialog_key_conflict_trigger_reserved_msg, keyLabel, triggerLabel),
+                            positiveButtonRes = R.string.action_choose_another_key,
+                            onConfirm = {
+                                startKeyCapture(
+                                    target,
+                                    getString(R.string.dialog_title_change_shortcut_key, movingLabel),
+                                )
+                            },
+                        )
+                    }
+                    is ConfigManager.KeyBindingConflict.CustomShortcut -> {
+                        val existingLabel = ConfigManager.resolveShortcutTargetLabel(this, conflict.target)
+                        showKeyConflictDialog(
+                            message = getString(R.string.dialog_key_conflict_overwrite_shortcut_msg, keyLabel, existingLabel),
+                            positiveButtonRes = R.string.action_replace,
+                            onConfirm = {
+                                applyKeyAssignment(keyCode, target)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyKeyAssignment(
+        keyCode: Int,
+        target: String,
+    ) {
+        when {
+            target == TARGET_NEXT -> {
                 ConfigManager.setNextKey(this, keyCode)
                 Toast.makeText(this, getString(R.string.key_next_set_toast, ConfigManager.getKeyLabel(keyCode)), Toast.LENGTH_SHORT).show()
                 updateUi()
             }
-            "PREV" -> {
+            target == TARGET_PREV -> {
                 ConfigManager.setPrevKey(this, keyCode)
                 Toast.makeText(this, getString(R.string.key_prev_set_toast, ConfigManager.getKeyLabel(keyCode)), Toast.LENGTH_SHORT).show()
                 updateUi()
             }
-            "CUSTOM" -> openAppPickerForShortcut(keyCode)
+            target == TARGET_CUSTOM -> openAppPickerForShortcut(keyCode)
+            target.startsWith(TARGET_EDIT_KEY_PREFIX) -> {
+                val oldKeyCode = target.removePrefix(TARGET_EDIT_KEY_PREFIX).toIntOrNull() ?: return
+                val existingTarget = ConfigManager.getCustomMappings(this)[oldKeyCode] ?: return
+                val label = ConfigManager.resolveShortcutTargetLabel(this, existingTarget)
+                ConfigManager.reassignCustomMapping(this, oldKeyCode, keyCode, existingTarget)
+                Toast.makeText(this, getString(R.string.key_mapped_toast, ConfigManager.getKeyLabel(keyCode), label), Toast.LENGTH_SHORT).show()
+                updateUi()
+            }
         }
+    }
+
+    private fun showKeyConflictDialog(
+        message: String,
+        positiveButtonRes: Int,
+        onConfirm: () -> Unit,
+    ) {
+        conflictDialog?.dismiss()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_key_conflict_title)
+            .setMessage(message)
+            .setPositiveButton(positiveButtonRes) { _, _ ->
+                conflictDialog = null
+                onConfirm()
+            }
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                conflictDialog = null
+            }
+            .setOnCancelListener {
+                conflictDialog = null
+            }
+            .show()
+
+        conflictDialog = dialog
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        focusDialogPositiveButton(dialog)
     }
 
     private fun openAppPickerForShortcut(keyCode: Int) {
@@ -1630,6 +1907,11 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val KEY_ACTIVE_TAB = "active_tab"
         private const val TAB_SWITCHER_LOOK = 2
+        private const val TARGET_NEXT = "NEXT"
+        private const val TARGET_PREV = "PREV"
+        private const val TARGET_CUSTOM = "CUSTOM"
+        private const val TARGET_TEST = "TEST"
+        private const val TARGET_EDIT_KEY_PREFIX = "EDIT_KEY:"
         internal const val SLIDER_IDLE_FLUSH_DELAY_MS = 150L
 
         internal fun resolveServiceHealthState(

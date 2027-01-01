@@ -21,14 +21,17 @@ class KeyCaptureDialog(
 ) {
 
     private var dialog: AlertDialog? = null
+    private var keyCaptured = false
 
     /** Stops listening and closes the dialog, e.g. once a key arrives via broadcast. */
     fun dismiss() {
+        keyCaptured = true
         ConfigManager.setListening(context, false)
         dialog?.dismiss()
     }
 
     fun show() {
+        keyCaptured = false
         ConfigManager.setListening(context, true, target)
 
         val container = LinearLayout(context).apply {
@@ -94,6 +97,10 @@ class KeyCaptureDialog(
                 if (isStandardNavKey(keyCode)) {
                     false
                 } else if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (keyCaptured) {
+                        return@setOnKeyListener true
+                    }
+                    keyCaptured = true
                     ConfigManager.setListening(context, false)
                     dialog?.dismiss()
                     onKeyCaptured(keyCode)

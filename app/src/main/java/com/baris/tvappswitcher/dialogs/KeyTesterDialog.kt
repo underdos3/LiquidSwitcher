@@ -76,11 +76,7 @@ class KeyTesterDialog(
                 if (isStandardNavKey(keyCode)) {
                     false
                 } else if (event.action == KeyEvent.ACTION_DOWN) {
-                    testDialogTextView?.text = context.getString(
-                        R.string.dialog_test_key_detected,
-                        ConfigManager.getKeyLabel(keyCode),
-                        keyCode,
-                    )
+                    testDialogTextView?.text = formatDetectedKey(context, keyCode)
                     true
                 } else {
                     false
@@ -108,5 +104,55 @@ class KeyTesterDialog(
         KeyEvent.KEYCODE_HOME,
         -> true
         else -> false
+    }
+
+    companion object {
+        fun formatCurrentBinding(
+            context: Context,
+            keyCode: Int,
+        ): String {
+            val conflict = ConfigManager.findKeyBindingConflict(context, keyCode)
+            val shadowedShortcut = ConfigManager.getCustomMappings(context)[keyCode]
+            return when (conflict) {
+                ConfigManager.KeyBindingConflict.SwitchNext -> {
+                    val primary = context.getString(R.string.key_binding_switch_next)
+                    if (shadowedShortcut != null) {
+                        context.getString(
+                            R.string.key_binding_shadowed_fmt,
+                            primary,
+                            ConfigManager.resolveShortcutTargetLabel(context, shadowedShortcut),
+                        )
+                    } else {
+                        primary
+                    }
+                }
+                ConfigManager.KeyBindingConflict.SwitchPrev -> {
+                    val primary = context.getString(R.string.key_binding_switch_prev)
+                    if (shadowedShortcut != null) {
+                        context.getString(
+                            R.string.key_binding_shadowed_fmt,
+                            primary,
+                            ConfigManager.resolveShortcutTargetLabel(context, shadowedShortcut),
+                        )
+                    } else {
+                        primary
+                    }
+                }
+                is ConfigManager.KeyBindingConflict.CustomShortcut -> {
+                    ConfigManager.resolveShortcutTargetLabel(context, conflict.target)
+                }
+                null -> context.getString(R.string.key_binding_unassigned)
+            }
+        }
+
+        fun formatDetectedKey(
+            context: Context,
+            keyCode: Int,
+        ): String = context.getString(
+            R.string.dialog_test_key_detected,
+            ConfigManager.getKeyLabel(keyCode),
+            keyCode,
+            formatCurrentBinding(context, keyCode),
+        )
     }
 }

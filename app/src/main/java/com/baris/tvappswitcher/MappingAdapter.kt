@@ -84,9 +84,9 @@ class MappingAdapter(
             }
         }
 
-        updateDeleteHintStyle(holder.tvDeleteHint, holder.itemView.hasFocus())
+        updateActionHintStyle(holder.tvDeleteHint, holder.itemView.hasFocus())
         holder.itemView.setOnFocusChangeListener { _, hasFocus ->
-            updateDeleteHintStyle(holder.tvDeleteHint, hasFocus)
+            updateActionHintStyle(holder.tvDeleteHint, hasFocus)
         }
 
         holder.itemView.setOnClickListener {
@@ -97,14 +97,14 @@ class MappingAdapter(
         }
     }
 
-    private fun updateDeleteHintStyle(
+    private fun updateActionHintStyle(
         tvHint: TextView,
         hasFocus: Boolean,
     ) {
         tvHint.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (hasFocus) R.color.status_inactive else R.color.text_muted,
+                if (hasFocus) R.color.accent_primary else R.color.text_muted,
             ),
         )
         tvHint.alpha = if (hasFocus) 1.0f else 0.6f
