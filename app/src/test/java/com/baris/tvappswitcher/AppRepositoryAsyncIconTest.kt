@@ -14,9 +14,14 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import com.baris.tvappswitcher.dialogs.AppVisibilityDialog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +39,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowApplicationPackageManager
+import org.robolectric.shadows.ShadowDialog
+import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -125,10 +132,33 @@ class AppRepositoryAsyncIconTest {
         return resolveInfo
     }
 
-    private fun createBitmapIcon(color: Int): BitmapDrawable {
-        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    private fun createBitmapIcon(
+        color: Int,
+        sizePx: Int = 96,
+    ): BitmapDrawable {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(color)
         return BitmapDrawable(activity.resources, bmp)
+    }
+
+    private fun findButtonByText(
+        root: View,
+        text: String,
+    ): Button {
+        val queue = ArrayDeque<View>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val view = queue.removeFirst()
+            if (view is Button && view.text?.toString() == text) {
+                return view
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    queue.add(view.getChildAt(i))
+                }
+            }
+        }
+        error("Button with text '$text' not found")
     }
 
     @Test
@@ -358,10 +388,13 @@ class AppRepositoryAsyncIconTest {
 
         assertTrue(listenerNotified)
         assertTrue(onCompleteCalled)
-        assertEquals(enabledPkgs.size + otherPkgs.size, AppRepository.getCachedIconCountForTesting())
+        assertEquals(enabledPkgs.size, AppRepository.getCachedIconCountForTesting())
 
-        // Enabled dock apps must be pre-warmed before remaining apps
-        assertEquals(enabledPkgs, decodedOrder.take(enabledPkgs.size))
+        // Only enabled dock apps must be pre-warmed, in configured sort order
+        assertEquals(enabledPkgs, decodedOrder)
+        for (pkg in otherPkgs) {
+            assertFalse("Hidden app $pkg must not be pre-warmed", AppRepository.isIconCachedForTesting(pkg))
+        }
 
         // Second refresh should preserve valid cached icons without re-decoding them
         decodedOrder.clear()
@@ -451,6 +484,7 @@ class AppRepositoryAsyncIconTest {
         // Eviction happens synchronously on broadcast receipt
         assertFalse(AppRepository.isIconCachedForTesting(pkgReplace))
 
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS))
         assertTrue(AppRepository.awaitBackgroundTasksForTesting())
         shadowOf(Looper.getMainLooper()).idle()
         val updatedIcon = AppRepository.getCachedAppIcon(pkgReplace) as? ColorDrawable
@@ -465,6 +499,7 @@ class AppRepositoryAsyncIconTest {
         AppRepository.onPackageChanged(activity, removedIntent)
         assertFalse(AppRepository.isIconCachedForTesting(pkgRemove))
 
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS))
         assertTrue(AppRepository.awaitBackgroundTasksForTesting())
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -508,6 +543,270 @@ class AppRepositoryAsyncIconTest {
         assertTrue(AppRepository.awaitBackgroundTasksForTesting())
         shadowOf(Looper.getMainLooper()).idle()
 
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun prewarmIconsAsyncDecodesOnlyEnabledAppsUnderCachePressureWithZeroEvictions() {
+        val cacheMaxKb = AppRepository.getIconCacheMaxSizeKbForTesting()
+        // 512x512 ARGB_8888 = 1024 KB per icon
+        val iconSizePx = 512
+        val iconSizeKb = 1024
+        val enabledCount = 3
+        val hiddenCount = (cacheMaxKb / iconSizeKb) + 4
+
+        val enabledPkgs = (1..enabledCount).map { "com.example.enabled$it" }
+        val hiddenPkgs = (1..hiddenCount).map { "com.example.hidden$it" }
+        enabledPkgs.forEachIndexed { idx, pkg ->
+            registerMockApp(pkg, "Enabled $idx", createBitmapIcon(Color.rgb(40 + idx * 50, 120, 200), sizePx = iconSizePx))
+        }
+        hiddenPkgs.forEachIndexed { idx, pkg ->
+            registerMockApp(pkg, "Hidden $idx", createBitmapIcon(Color.rgb(100, 50 + (idx * 7) % 180, 160), sizePx = iconSizePx))
+        }
+
+        ConfigManager.setEnabledPackages(activity, enabledPkgs.toSet())
+        ConfigManager.setCustomAppOrder(activity, enabledPkgs)
+
+        val decodedPkgs = Collections.synchronizedList(mutableListOf<String>())
+        TrackingPackageManagerShadow.onIconDecodeHook = { pkg -> decodedPkgs.add(pkg) }
+        val evictionsBefore = AppRepository.getIconCacheEvictionCountForTesting()
+
+        AppRepository.refreshAppsAsync(activity)
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting(10_000L))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(enabledPkgs, decodedPkgs)
+        assertEquals(
+            "Enabled dock icons must not suffer any LRU evictions from hidden apps",
+            evictionsBefore,
+            AppRepository.getIconCacheEvictionCountForTesting(),
+        )
+        assertEquals(enabledPkgs.size, AppRepository.getCachedIconCountForTesting())
+        for (pkg in enabledPkgs) {
+            assertTrue("Enabled dock icon $pkg must remain cached", AppRepository.isIconCachedForTesting(pkg))
+        }
+        for (pkg in hiddenPkgs) {
+            assertFalse("Hidden icon $pkg must not be prewarmed", AppRepository.isIconCachedForTesting(pkg))
+        }
+    }
+
+    @Test
+    fun prewarmIconsAsyncStopsAtCacheBudgetWhenEnabledAppsExceedCapacity() {
+        val cacheMaxKb = AppRepository.getIconCacheMaxSizeKbForTesting()
+        // 768x768 ARGB_8888 = 2304 KB per icon (non-divisor of 8-16 MB to exercise pre-put budget guard)
+        val iconSizePx = 768
+        val iconSizeKb = (iconSizePx * iconSizePx * 4) / 1024
+        val expectedCachedCount = cacheMaxKb / iconSizeKb
+        val totalEnabledCount = expectedCachedCount + 3
+
+        val enabledPkgs = (1..totalEnabledCount).map { "com.example.heavy$it" }
+        enabledPkgs.forEachIndexed { idx, pkg ->
+            registerMockApp(pkg, "Heavy $idx", createBitmapIcon(Color.rgb(30 + idx * 20, 90, 180), sizePx = iconSizePx))
+        }
+
+        ConfigManager.setEnabledPackages(activity, enabledPkgs.toSet())
+        ConfigManager.setCustomAppOrder(activity, enabledPkgs)
+
+        val evictionsBefore = AppRepository.getIconCacheEvictionCountForTesting()
+
+        AppRepository.refreshAppsAsync(activity)
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting(10_000L))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            "Prewarming must stop before evicting top-priority dock icons",
+            evictionsBefore,
+            AppRepository.getIconCacheEvictionCountForTesting(),
+        )
+        assertEquals(expectedCachedCount, AppRepository.getCachedIconCountForTesting())
+        for (pkg in enabledPkgs.take(expectedCachedCount)) {
+            assertTrue("Top-priority dock icon $pkg must remain cached", AppRepository.isIconCachedForTesting(pkg))
+        }
+        for (pkg in enabledPkgs.drop(expectedCachedCount)) {
+            assertFalse("Overflow dock icon $pkg should not evict higher-priority icons", AppRepository.isIconCachedForTesting(pkg))
+        }
+    }
+
+    @Test
+    fun onPackageChangedIgnoresExtraReplacingAndTriggersSingleScanAndPrewarm() {
+        val pkg = "com.example.updating"
+        registerMockApp(pkg, "Updating App", ColorDrawable(Color.RED))
+        ConfigManager.setEnabledPackages(activity, setOf(pkg))
+
+        AppRepository.refreshAppsAsync(activity)
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(AppRepository.isIconCachedForTesting(pkg))
+
+        val scansBefore = AppRepository.scanCount.get()
+        val prewarmsBefore = AppRepository.prewarmPassCount.get()
+
+        // 1. Intermediate ACTION_PACKAGE_REMOVED with EXTRA_REPLACING=true -> ignored
+        val replacingRemoved =
+            Intent(Intent.ACTION_PACKAGE_REMOVED).apply {
+                data = Uri.parse("package:$pkg")
+                putExtra(Intent.EXTRA_REPLACING, true)
+            }
+        AppRepository.onPackageChanged(activity, replacingRemoved)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS * 2))
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        assertTrue("Icon must not be evicted on intermediate EXTRA_REPLACING removal", AppRepository.isIconCachedForTesting(pkg))
+        assertEquals(scansBefore, AppRepository.scanCount.get())
+        assertEquals(prewarmsBefore, AppRepository.prewarmPassCount.get())
+
+        // 2. Intermediate ACTION_PACKAGE_ADDED with EXTRA_REPLACING=true -> ignored
+        val replacingAdded =
+            Intent(Intent.ACTION_PACKAGE_ADDED).apply {
+                data = Uri.parse("package:$pkg")
+                putExtra(Intent.EXTRA_REPLACING, true)
+            }
+        AppRepository.onPackageChanged(activity, replacingAdded)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS * 2))
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        assertEquals(scansBefore, AppRepository.scanCount.get())
+        assertEquals(prewarmsBefore, AppRepository.prewarmPassCount.get())
+
+        // 3. Final ACTION_PACKAGE_REPLACED -> evicts immediately and triggers 1 scan + 1 prewarm
+        shadowOf(activity.packageManager).setApplicationIcon(pkg, ColorDrawable(Color.BLUE))
+        val replaced =
+            Intent(Intent.ACTION_PACKAGE_REPLACED).apply {
+                data = Uri.parse("package:$pkg")
+            }
+        AppRepository.onPackageChanged(activity, replaced)
+        assertFalse("ACTION_PACKAGE_REPLACED must evict stale icon immediately", AppRepository.isIconCachedForTesting(pkg))
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS))
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(scansBefore + 1, AppRepository.scanCount.get())
+        assertEquals(prewarmsBefore + 1, AppRepository.prewarmPassCount.get())
+        val updatedIcon = AppRepository.getCachedAppIcon(pkg) as? ColorDrawable
+        assertNotNull(updatedIcon)
+        assertEquals(Color.BLUE, updatedIcon!!.color)
+    }
+
+    @Test
+    fun onPackageChangedDebouncesRapidBroadcastsWhileEvictingImmediately() {
+        val pkg1 = "com.example.rapid1"
+        val pkg2 = "com.example.rapid2"
+        val pkg3 = "com.example.rapid3"
+        registerMockApp(pkg1, "Rapid 1", ColorDrawable(Color.RED))
+        registerMockApp(pkg2, "Rapid 2", ColorDrawable(Color.GREEN))
+        registerMockApp(pkg3, "Rapid 3", ColorDrawable(Color.BLUE))
+        ConfigManager.setEnabledPackages(activity, setOf(pkg1, pkg2, pkg3))
+
+        AppRepository.refreshAppsAsync(activity)
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(AppRepository.isIconCachedForTesting(pkg1))
+        assertTrue(AppRepository.isIconCachedForTesting(pkg2))
+        assertTrue(AppRepository.isIconCachedForTesting(pkg3))
+
+        val scansBefore = AppRepository.scanCount.get()
+        val prewarmsBefore = AppRepository.prewarmPassCount.get()
+
+        // Fire three rapid package broadcasts within the debounce window
+        AppRepository.onPackageChanged(
+            activity,
+            Intent(Intent.ACTION_PACKAGE_REMOVED).apply {
+                data = Uri.parse("package:$pkg1")
+                putExtra(Intent.EXTRA_REPLACING, false)
+            },
+        )
+        assertFalse("Removed package icon must be evicted immediately", AppRepository.isIconCachedForTesting(pkg1))
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS / 3))
+        AppRepository.onPackageChanged(
+            activity,
+            Intent(Intent.ACTION_PACKAGE_REPLACED).apply {
+                data = Uri.parse("package:$pkg2")
+            },
+        )
+        assertFalse("Replaced package icon must be evicted immediately", AppRepository.isIconCachedForTesting(pkg2))
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS / 3))
+        AppRepository.onPackageChanged(
+            activity,
+            Intent(Intent.ACTION_PACKAGE_ADDED).apply {
+                data = Uri.parse("package:$pkg3")
+                putExtra(Intent.EXTRA_REPLACING, false)
+            },
+        )
+
+        // Still before debounce completes: no scan should have started yet
+        assertEquals("Scan should not run before debounce delay elapses", scansBefore, AppRepository.scanCount.get())
+
+        // Advance past debounce delay -> single coalesced scan and prewarm pass
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppRepository.PACKAGE_CHANGE_DEBOUNCE_MS))
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(scansBefore + 1, AppRepository.scanCount.get())
+        assertEquals(prewarmsBefore + 1, AppRepository.prewarmPassCount.get())
+    }
+
+    @Test
+    fun appVisibilityDialogSaveNotifiesListenersAndPrewarmsWithoutScanning() {
+        val pkg1 = "com.example.vis1"
+        val pkg2 = "com.example.vis2"
+        val pkg3 = "com.example.vis3"
+        registerMockApp(pkg1, "Alpha", createBitmapIcon(Color.RED))
+        registerMockApp(pkg2, "Beta", createBitmapIcon(Color.GREEN))
+        registerMockApp(pkg3, "Gamma", createBitmapIcon(Color.BLUE))
+
+        // Start with only pkg1 enabled
+        ConfigManager.setEnabledPackages(activity, setOf(pkg1))
+        AppRepository.refreshAppsAsync(activity)
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(AppRepository.isIconCachedForTesting(pkg1))
+        assertFalse(AppRepository.isIconCachedForTesting(pkg2))
+        assertFalse(AppRepository.isIconCachedForTesting(pkg3))
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible()
+        val mainActivity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val previewContainer = mainActivity.findViewById<LinearLayout>(R.id.llAppsInlinePreview)
+        assertEquals(1, previewContainer.childCount)
+
+        var listenerNotifications = 0
+        val listener: () -> Unit = { listenerNotifications++ }
+        AppRepository.addListener(listener)
+
+        val scansBefore = AppRepository.scanCount.get()
+        val decodedOnSave = Collections.synchronizedList(mutableListOf<String>())
+        TrackingPackageManagerShadow.onIconDecodeHook = { pkg -> decodedOnSave.add(pkg) }
+
+        AppVisibilityDialog(mainActivity) {}.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val selectAllButton = findButtonByText(dialog.window!!.decorView, mainActivity.getString(R.string.select_all))
+        selectAllButton.performClick()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(AppRepository.awaitBackgroundTasksForTesting())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            "Saving visibility must not trigger any PackageManager scan",
+            scansBefore,
+            AppRepository.scanCount.get(),
+        )
+        assertEquals("Registered listeners must be notified on visibility save", 1, listenerNotifications)
+        assertEquals("MainActivity inline apps preview must reflect newly enabled apps", 3, previewContainer.childCount)
+        assertTrue(AppRepository.isIconCachedForTesting(pkg1))
+        assertTrue(AppRepository.isIconCachedForTesting(pkg2))
+        assertTrue(AppRepository.isIconCachedForTesting(pkg3))
+        assertFalse("Already cached icon $pkg1 should not be re-decoded", decodedOnSave.contains(pkg1))
+        assertTrue("Newly enabled icon $pkg2 should be prewarmed", decodedOnSave.contains(pkg2))
+        assertTrue("Newly enabled icon $pkg3 should be prewarmed", decodedOnSave.contains(pkg3))
+
+        AppRepository.removeListener(listener)
         controller.pause().stop().destroy()
     }
 }

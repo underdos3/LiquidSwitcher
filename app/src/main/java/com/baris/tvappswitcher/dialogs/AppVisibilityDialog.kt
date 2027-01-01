@@ -2,6 +2,7 @@ package com.baris.tvappswitcher.dialogs
 
 import android.content.Context
 import android.widget.Toast
+import com.baris.tvappswitcher.AppRepository
 import com.baris.tvappswitcher.ConfigManager
 import com.baris.tvappswitcher.R
 
@@ -29,6 +30,7 @@ class AppVisibilityDialog(
             requireNonEmptySelection = true,
             onSave = { selected ->
                 ConfigManager.setEnabledPackages(context, selected)
+                AppRepository.onVisibilityChanged(context)
                 Toast
                     .makeText(
                         context,
