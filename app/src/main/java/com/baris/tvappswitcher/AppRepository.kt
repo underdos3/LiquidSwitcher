@@ -43,6 +43,9 @@ object AppRepository {
     private const val MIN_ICON_CACHE_KB = 8 * 1024
     private const val MAX_ICON_CACHE_KB = 16 * 1024
 
+    @VisibleForTesting
+    internal const val PACKAGE_CHANGE_DEBOUNCE_MS = 300L
+
     private val refreshExecutor: ExecutorService =
         Executors.newSingleThreadExecutor(backgroundThreadFactory("AppRepo-Refresh"))
     private val iconExecutor: ExecutorService =
@@ -81,6 +84,8 @@ object AppRepository {
     private val inFlightIconRequests = mutableMapOf<String, MutableList<(Drawable?) -> Unit>>()
     private val packageVersions = ConcurrentHashMap<String, AtomicLong>()
     private val prewarmGeneration = AtomicLong(0L)
+    private val packageRefreshLock = Any()
+    private var pendingPackageRefreshRunnable: Runnable? = null
 
     private val isInitialized = AtomicBoolean(false)
     private var registeredContext: Context? = null
@@ -107,6 +112,9 @@ object AppRepository {
 
     @VisibleForTesting
     internal val bindAppIconCallCount = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val prewarmPassCount = AtomicInteger(0)
 
     @VisibleForTesting
     @Volatile
@@ -145,19 +153,70 @@ object AppRepository {
         }
     }
 
+    private data class PrewarmDecodeResult(
+        val sizeKb: Int,
+        val budgetExceeded: Boolean,
+    )
+
     internal fun onPackageChanged(
         context: Context,
         intent: Intent,
     ) {
-        val action = intent.action
+        val action = intent.action ?: return
         val packageName = intent.data?.schemeSpecificPart
+        val isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+        if (isReplacing &&
+            (action == Intent.ACTION_PACKAGE_REMOVED || action == Intent.ACTION_PACKAGE_ADDED)
+        ) {
+            Log.d(TAG, "Ignoring intermediate package replacement broadcast: $action for $packageName")
+            return
+        }
         Log.d(TAG, "Package change detected: $action for $packageName")
         if (packageName != null &&
             (action == Intent.ACTION_PACKAGE_REMOVED || action == Intent.ACTION_PACKAGE_REPLACED)
         ) {
             evictIcon(packageName)
         }
-        refreshAppsAsync(context.applicationContext)
+        scheduleDebouncedRefresh(context.applicationContext)
+    }
+
+    private fun scheduleDebouncedRefresh(appContext: Context) {
+        synchronized(packageRefreshLock) {
+            pendingPackageRefreshRunnable?.let { mainHandler.removeCallbacks(it) }
+            val runnable =
+                object : Runnable {
+                    override fun run() {
+                        synchronized(packageRefreshLock) {
+                            if (pendingPackageRefreshRunnable === this) {
+                                pendingPackageRefreshRunnable = null
+                            }
+                        }
+                        refreshAppsAsync(appContext)
+                    }
+                }
+            pendingPackageRefreshRunnable = runnable
+            mainHandler.postDelayed(runnable, PACKAGE_CHANGE_DEBOUNCE_MS)
+        }
+    }
+
+    fun onVisibilityChanged(context: Context) {
+        val appContext = context.applicationContext
+        val apps = cachedAllApps
+        val resolveInfos = cachedResolveInfos
+
+        val notifyListeners = {
+            val registeredListeners = synchronized(listeners) { listeners.toList() }
+            registeredListeners.forEach { it.invoke() }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            notifyListeners()
+        } else {
+            mainHandler.post(notifyListeners)
+        }
+
+        if (apps.isNotEmpty()) {
+            prewarmIconsAsync(appContext, appContext.packageManager, apps, resolveInfos)
+        }
     }
 
     fun init(context: Context) {
@@ -370,35 +429,47 @@ object AppRepository {
         apps: List<AppInfo>,
         resolveInfos: Map<String, ResolveInfo>,
     ) {
-        if (apps.isEmpty()) return
         val generation = prewarmGeneration.incrementAndGet()
+        if (apps.isEmpty()) return
 
-        val enabledFilter = ConfigManager.getEnabledPackages(context)
-        val enabledApps =
-            if (enabledFilter != null && enabledFilter.isNotEmpty()) {
-                ConfigManager.sortApps(context, apps.filter { enabledFilter.contains(it.packageName) })
-            } else {
-                ConfigManager.sortApps(context, apps)
-            }
-        val enabledPackages = enabledApps.mapTo(HashSet()) { it.packageName }
-        val remainingApps = apps.filter { !enabledPackages.contains(it.packageName) }
-        val prioritizedApps = enabledApps + remainingApps
+        val enabledApps = filterAndSortApps(context, apps)
+        if (enabledApps.isEmpty()) return
 
+        prewarmPassCount.incrementAndGet()
         activeBackgroundTasks.incrementAndGet()
         prewarmExecutor.execute {
             try {
-                for (app in prioritizedApps) {
+                var cumulativePrewarmedKb = 0
+                for (app in enabledApps) {
                     if (prewarmGeneration.get() != generation) {
                         return@execute
                     }
-                    if (iconCache.get(app.packageName) != null) {
+                    val existing = iconCache.get(app.packageName)
+                    if (existing != null) {
+                        cumulativePrewarmedKb += estimateDrawableSizeKb(existing, depth = 0).coerceAtLeast(1)
+                        if (cumulativePrewarmedKb >= iconCacheMaxSizeKb) {
+                            break
+                        }
                         continue
                     }
-                    decodeAndCacheIconDeduplicated(
-                        pm = pm,
-                        packageName = app.packageName,
-                        resolveInfo = resolveInfos[app.packageName],
-                    )
+                    val remainingBudgetKb = iconCacheMaxSizeKb - cumulativePrewarmedKb
+                    if (remainingBudgetKb <= 0) {
+                        break
+                    }
+                    val result =
+                        decodeAndCacheIconDeduplicated(
+                            pm = pm,
+                            packageName = app.packageName,
+                            resolveInfo = resolveInfos[app.packageName],
+                            remainingBudgetKb = remainingBudgetKb,
+                        )
+                    if (result.budgetExceeded) {
+                        break
+                    }
+                    cumulativePrewarmedKb += result.sizeKb
+                    if (cumulativePrewarmedKb >= iconCacheMaxSizeKb) {
+                        break
+                    }
                 }
             } finally {
                 activeBackgroundTasks.decrementAndGet()
@@ -415,6 +486,10 @@ object AppRepository {
     @VisibleForTesting
     internal fun resetForTesting() {
         prewarmGeneration.incrementAndGet()
+        synchronized(packageRefreshLock) {
+            pendingPackageRefreshRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingPackageRefreshRunnable = null
+        }
         val activeFuture = synchronized(fetchLock) { inFlightFuture }
         if (activeFuture != null) {
             try {
@@ -452,6 +527,7 @@ object AppRepository {
         getApplicationLabelCallCount.set(0)
         filteredAndSortedCallCount.set(0)
         bindAppIconCallCount.set(0)
+        prewarmPassCount.set(0)
         onBeforeScanForTesting = null
     }
 
@@ -649,17 +725,32 @@ object AppRepository {
         pm: PackageManager,
         packageName: String,
         resolveInfo: ResolveInfo?,
-    ) {
+        remainingBudgetKb: Int? = null,
+    ): PrewarmDecodeResult {
         synchronized(iconRequestLock) {
-            if (iconCache.get(packageName) != null || inFlightIconRequests.containsKey(packageName)) {
-                return
+            val existing = iconCache.get(packageName)
+            if (existing != null) {
+                return PrewarmDecodeResult(
+                    sizeKb = estimateDrawableSizeKb(existing, depth = 0).coerceAtLeast(1),
+                    budgetExceeded = false,
+                )
+            }
+            if (inFlightIconRequests.containsKey(packageName)) {
+                return PrewarmDecodeResult(sizeKb = 0, budgetExceeded = false)
             }
             inFlightIconRequests[packageName] = mutableListOf()
         }
 
         val startVersion = getPackageVersion(packageName)
         val decoded = decodeAppIcon(pm, packageName, resolveInfo)
-        if (decoded != null && getPackageVersion(packageName) == startVersion) {
+        val decodedSizeKb =
+            if (decoded != null) {
+                estimateDrawableSizeKb(decoded, depth = 0).coerceAtLeast(1)
+            } else {
+                0
+            }
+        val budgetExceeded = remainingBudgetKb != null && decoded != null && decodedSizeKb > remainingBudgetKb
+        if (decoded != null && !budgetExceeded && getPackageVersion(packageName) == startVersion) {
             iconCache.put(packageName, decoded)
         }
 
@@ -674,6 +765,10 @@ object AppRepository {
                 }
             }
         }
+        return PrewarmDecodeResult(
+            sizeKb = if (decoded != null && !budgetExceeded) decodedSizeKb else 0,
+            budgetExceeded = budgetExceeded,
+        )
     }
 
     private fun decodeAppIcon(
@@ -856,6 +951,10 @@ object AppRepository {
     internal fun isIconCachedForTesting(packageName: String): Boolean = iconCache.get(packageName) != null
 
     internal fun getCachedIconCountForTesting(): Int = iconCache.snapshot().size
+
+    internal fun getIconCacheMaxSizeKbForTesting(): Int = iconCacheMaxSizeKb
+
+    internal fun getIconCacheEvictionCountForTesting(): Int = iconCache.evictionCount()
 
     internal fun awaitBackgroundTasksForTesting(timeoutMs: Long = 5_000L): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
